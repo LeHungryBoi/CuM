@@ -34,11 +34,12 @@ class CumXposedModule : XposedModule() {
 
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         super.onModuleLoaded(param)
-        log(Log.INFO, TAG, "CuM module loaded in process=${param.processName}")
+        log(Log.INFO, TAG, "CuM module loaded in process=${param.processName} framework=$frameworkName api=$apiVersion")
     }
 
     override fun onSystemServerStarting(param: SystemServerStartingParam) {
         super.onSystemServerStarting(param)
+        log(Log.INFO, TAG, "CuM system_server starting framework=$frameworkName api=$apiVersion")
         moduleRef = this
         syncSettings(this)
         registerPrefsListener(this)
@@ -55,6 +56,7 @@ class CumXposedModule : XposedModule() {
 
     override fun onPackageReady(param: PackageReadyParam) {
         super.onPackageReady(param)
+        log(Log.INFO, TAG, "CuM package ready: ${param.packageName} first=${param.isFirstPackage}")
         if (!param.isFirstPackage) return
 
         when (param.packageName) {
@@ -557,8 +559,11 @@ class CumXposedModule : XposedModule() {
                 KeyEvent.FLAG_FROM_SYSTEM,
                 InputDevice.SOURCE_KEYBOARD
             )
-            injectMethod.invoke(inputManager, down, 0)
-            injectMethod.invoke(inputManager, up, 0)
+            val downAccepted = injectMethod.invoke(inputManager, down, 0) as? Boolean ?: false
+            val upAccepted = injectMethod.invoke(inputManager, up, 0) as? Boolean ?: false
+            if (!downAccepted || !upAccepted) {
+                throw IllegalStateException("InputManager.injectInputEvent rejected key event: down=$downAccepted up=$upAccepted")
+            }
         }
     }
 }
