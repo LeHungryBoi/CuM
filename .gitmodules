@@ -1,0 +1,9 @@
+[submodule "references/EdgeX"]
+	path = references/EdgeX
+	url = https://github.com/fcmfcm1999/EdgeX.git
+	shallow = true
+
+[submodule "references/XGesture"]
+	path = references/XGesture
+	url = https://github.com/qpst4/XGesture.git
+	shallow = true
