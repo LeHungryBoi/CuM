@@ -15,6 +15,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.lehungryboi.cum.PocContract
+import com.lehungryboi.cum.BuildConfig
 
 class MainActivity : Activity() {
     private lateinit var statusView: TextView
@@ -99,7 +100,14 @@ class MainActivity : Activity() {
             text = "System gesture observer · proof of concept"
             textSize = 15f
             setTextColor(0xFF536176.toInt())
-            setPadding(0, dp(7), 0, dp(20))
+            setPadding(0, dp(7), 0, dp(6))
+        }, matchWidthWrap())
+
+        root.addView(TextView(this).apply {
+            text = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+            textSize = 12f
+            setTextColor(0xFF64748B.toInt())
+            setPadding(0, 0, 0, dp(18))
         }, matchWidthWrap())
 
         statusView = TextView(this).apply {
