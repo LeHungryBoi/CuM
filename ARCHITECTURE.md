@@ -4,7 +4,7 @@
 
 ## Overview
 
-CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (`:app`) built with Kotlin, Jetpack Compose, Material 3, `libxposed` API `102.0.0`, and Gradle Kotlin DSL (`AGP 9.1.1`, `compileSdk = 36`, `minSdk = 26`). It implements the in-process MultiVerse Launcher workspace, integrated continuous Paged-Wallpaper renderer, versioned gesture/transition event bus, custom Vertical Recent Tasks deck, isolated backup/restore flows, and a Vector/LSPosed system-gesture module (`android` + `com.android.systemui`).
+CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (`:app`) built with Kotlin, Jetpack Compose, Material 3, `libxposed` API `102.0.0`, and Gradle Kotlin DSL (`AGP 9.1.1`, `compileSdk = 37`, `minSdk = 26`). It implements the in-process MultiVerse Launcher workspace, integrated continuous Paged-Wallpaper renderer, versioned gesture/transition event bus, custom Vertical Recent Tasks deck, isolated backup/restore flows, and a Vector/LSPosed system-gesture module (`android` + `com.android.systemui`).
 
 ## Repository map
 
