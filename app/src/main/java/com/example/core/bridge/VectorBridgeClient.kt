@@ -116,8 +116,9 @@ class VectorBridgeClient(private val context: Context) {
 
     private fun isUserUnlocked(): Boolean {
         return runCatching {
-            context.getSystemService(UserManager::class.java)?.isUserUnlocked != false
-        }.getOrDefault(true)
+            val userManager = context.getSystemService(UserManager::class.java) ?: return false
+            userManager.isUserUnlocked
+        }.getOrDefault(false)
     }
 
     /**
@@ -138,6 +139,18 @@ class VectorBridgeClient(private val context: Context) {
             }
         }
         return true
+    }
+
+    private fun refreshRemotePreferencesAfterUnlock() {
+        if (!isUserUnlocked() || remotePrefs != null) return
+        val service = boundService ?: return
+        val prefs = runCatching {
+            service.getRemotePreferences(VectorBridgeContract.BRIDGE_PREFS_NAME)
+        }.onFailure {
+            Log.w("VectorBridgeClient", "RemotePreferences unavailable after user unlock; will retry", it)
+        }.getOrNull() ?: return
+        remotePrefs = prefs
+        syncRemotePreferences(prefs)
     }
 
     private fun syncRemotePreferences(prefs: SharedPreferences) {
@@ -170,6 +183,7 @@ class VectorBridgeClient(private val context: Context) {
     fun runVerificationProbe(): VectorServiceStatus {
         if (!listenerRegistered) initialize()
         ensureLocalSettingsLoaded()
+        refreshRemotePreferencesAfterUnlock()
 
         val pm = context.packageManager
         val pkg = context.packageName
