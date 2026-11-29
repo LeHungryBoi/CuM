@@ -318,7 +318,8 @@ class CumXposedModule : XposedModule() {
             val intent = Intent(VectorBridgeContract.ACTION_SYSTEMUI_HEARTBEAT).apply {
                 `package` = VectorBridgeContract.APP_PACKAGE
                 putExtra(VectorBridgeContract.EXTRA_SYSTEMUI_HOOKED, hookedAny)
-                putExtra(VectorBridgeContract.EXTRA_SYSTEMUI_DETAIL, detailSummary)
+                val prefsDetail = if (remotePrefsReady) "SystemUI RemotePreferences ready" else "SystemUI RemotePreferences pending"
+                putExtra(VectorBridgeContract.EXTRA_SYSTEMUI_DETAIL, "$detailSummary • $prefsDetail")
             }
             context.sendBroadcast(intent)
         }
@@ -380,12 +381,16 @@ class CumXposedModule : XposedModule() {
             val prefs = runCatching {
                 module.getRemotePreferences(VectorBridgeContract.BRIDGE_PREFS_NAME)
             }.onFailure { err ->
+                remotePrefsReady = false
+                currentSettings = currentSettings.copy(hookEnabled = false)
                 module.log(Log.WARN, TAG, "RemotePreferences service is not ready; retry scheduled", err)
                 scheduleRemotePrefsRetry(module)
             }.getOrNull() ?: return
 
             if (remotePrefs !== prefs) {
                 remotePrefs = prefs
+                remotePrefsReady = false
+                currentSettings = currentSettings.copy(hookEnabled = false)
                 prefsListenerRegistered = false
             }
 
