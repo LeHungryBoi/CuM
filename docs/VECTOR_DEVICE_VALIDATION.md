@@ -48,6 +48,7 @@ The Gesture Lab status card must be read as four independent gates:
 | XposedService binder | Bound; framework name/version displayed; API 102; all three scopes present | The module app is not communicating with Vector's service. Check module enablement, separate Manager/daemon compatibility, and service logs first. |
 | CuM self-hook | Active in CuM's own process | CuM's app scope or module entry/loading is wrong. This does not test system_server. |
 | system_server probe | Active | The module did not answer the custom permission probe in `android`. Check the `android` scope, reboot, module-load callback, and hook-install logs. |
+| system_server RemotePreferences | Settings loaded and listener active | The XposedService binder may exist while the remote preference store is still unavailable. Check the service logs; CuM retries synchronization and keeps interception disarmed until it succeeds. |
 | PointerEventDispatcher | Active | The module reached system_server but did not find/install the input hook on this Android/ROM build. This is a target-class/signature issue, not a service-binder issue. |
 | SystemUI heartbeat | Reports the actual `EdgeBackGestureHandler` hook result | SystemUI's class or method signatures may differ on this ROM. A service bind or system_server probe cannot stand in for this result. |
 
@@ -86,7 +87,7 @@ The integration is **device-verified** only when all of the following are true o
 - Binder is connected and reports API 102.
 - Required scopes are present.
 - CuM self-hook is active.
-- system_server probe and PointerEventDispatcher hook are active.
+- system_server probe, RemotePreferences synchronization, and PointerEventDispatcher hook are active.
 - SystemUI reports a fresh heartbeat and its hook result.
 - Back/Home/Recents functional tests perform the real system action.
 - Gesture interception works and the kill switch restores native navigation.
