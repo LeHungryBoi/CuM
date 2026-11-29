@@ -142,7 +142,7 @@ fun GestureLabScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "LibXposed API 101 • Event Contract v$CUM_EVENT_CONTRACT_VERSION",
+                    text = "LibXposed API 102 • Event Contract v$CUM_EVENT_CONTRACT_VERSION",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
