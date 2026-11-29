@@ -109,6 +109,12 @@ For an existing clone, run the bootstrap script above. GitHub Actions checkout s
 - Give the user the direct GitHub Release download URL, not an Actions Artifact URL. Actions runs remain useful for logs and verification.
 - When copying the workflow into a project, adjust its Gradle tasks, APK output path, and signing configuration. Do not add a hardcoded default-branch name; read the configured default branch from GitHub repository metadata (for example, `gh api "repos/$GITHUB_REPOSITORY" --jq '.default_branch'`). Keep Releases mutable because the workflow moves tags and deletes/recreates Releases. Read `docs/RELEASE_WORKFLOW.md` and `docs/RELEASE_SIGNING.md`.
 
+### Current POC-stage publishing exception
+
+- While CuM is an unsigned system-hook POC, CI builds debug APKs and publishes only non-default-branch rolling Pre-releases.
+- The configured default branch still runs validation builds but must not publish a debug-signed APK to the stable `latest` Release.
+- This exception remains until release signing is configured and the user explicitly moves the project into stable distribution. At that point, restore the normal stable/preview release contract above.
+
 ## Automatic Android versioning
 
 - Every debug/release APK built by CI must receive an automatic Android `versionCode` equal to `github.run_number`.
