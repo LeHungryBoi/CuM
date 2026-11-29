@@ -293,8 +293,7 @@ class CumXposedModule : XposedModule() {
                 return@postDelayed
             }
             if (!systemUiReceiverRegistered) {
-                systemUiReceiverRegistered = true
-                runCatching {
+                val registration = runCatching {
                     val filter = IntentFilter(VectorBridgeContract.ACTION_PING_SYSTEMUI)
                     val receiver = object : BroadcastReceiver() {
                         override fun onReceive(context: Context?, intent: Intent?) {
@@ -307,6 +306,19 @@ class CumXposedModule : XposedModule() {
                         @Suppress("UnspecifiedRegisterReceiverFlag")
                         app.registerReceiver(receiver, filter)
                     }
+                }
+                if (registration.isSuccess) {
+                    systemUiReceiverRegistered = true
+                    log(Log.INFO, TAG, "SystemUI ping receiver registered")
+                } else {
+                    val error = registration.exceptionOrNull()
+                    log(Log.WARN, TAG, "SystemUI ping receiver registration failed; retry scheduled", error)
+                    if (attempt < 6) {
+                        registerSystemUiPingReceiverWithRetry(hookedAny, detailSummary, attempt + 1)
+                    } else {
+                        log(Log.ERROR, TAG, "SystemUI ping receiver registration exhausted retries")
+                    }
+                    return@postDelayed
                 }
             }
             sendSystemUiHeartbeat(app, hookedAny, detailSummary)
