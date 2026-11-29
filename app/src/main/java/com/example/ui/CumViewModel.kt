@@ -30,10 +30,12 @@ import com.example.core.wallpaper.BuiltinWallpaper
 import com.example.core.wallpaper.PagedWallpaperRepository
 import com.example.core.wallpaper.PagedWallpaperState
 import com.example.core.wallpaper.WallpaperBlendMode
+import com.example.overlay.FloatingRescueService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -67,6 +69,14 @@ class CumViewModel(application: Application) : AndroidViewModel(application) {
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     val installedApps: StateFlow<List<InstalledAppInfo>> = _installedApps.asStateFlow()
 
+    val isFloatingOverlayRunning: StateFlow<Boolean> = FloatingRescueService.isRunning
+
+    private val _hasOverlayPermission = MutableStateFlow(FloatingRescueService.hasOverlayPermission(application))
+    val hasOverlayPermission: StateFlow<Boolean> = _hasOverlayPermission.asStateFlow()
+
+    private val _pendingRoute = MutableStateFlow<String?>(null)
+    val pendingRoute: StateFlow<String?> = _pendingRoute.asStateFlow()
+
     private val _isDefaultHome = MutableStateFlow(false)
     val isDefaultHome: StateFlow<Boolean> = _isDefaultHome.asStateFlow()
 
@@ -88,6 +98,8 @@ class CumViewModel(application: Application) : AndroidViewModel(application) {
             wallpaperRepo.ensurePagesCount(launcherRepo.state.value.pages.size)
             recentsRepo.initialize()
             refreshDefaultHomeStatus()
+            val cfg = gestureLabRepo.config.first()
+            refreshOverlayStatus(autoStartIfEnabled = cfg.floatingOverlayEnabled)
             vectorBridge.runVerificationProbe()
             _isInitializing.value = false
         }
@@ -109,6 +121,7 @@ class CumViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onSystemHomeIntentReceived() {
+        _pendingRoute.value = "home"
         eventBus.emit(
             type = CumEventType.HOME_REQUESTED,
             source = "SystemIntent",
@@ -117,11 +130,68 @@ class CumViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onSystemOpenRecentsRequested() {
+        _pendingRoute.value = "recents"
         eventBus.emit(
             type = CumEventType.RECENTS_REQUESTED,
             source = "VectorHook",
             detail = "System gesture hook requested CuM Vertical Recents"
         )
+    }
+
+    fun onOpenGestureLabRequested() {
+        _pendingRoute.value = "gesture_lab"
+    }
+
+    fun consumePendingRoute() {
+        _pendingRoute.value = null
+    }
+
+    fun refreshOverlayStatus(autoStartIfEnabled: Boolean = gestureConfig.value.floatingOverlayEnabled) {
+        val granted = FloatingRescueService.hasOverlayPermission(app)
+        _hasOverlayPermission.value = granted
+        if (granted && autoStartIfEnabled && !FloatingRescueService.isRunning.value) {
+            FloatingRescueService.start(app)
+        }
+    }
+
+    fun setFloatingOverlayEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            gestureLabRepo.updateConfig { it.copy(floatingOverlayEnabled = enabled) }
+        }
+        val granted = FloatingRescueService.hasOverlayPermission(app)
+        _hasOverlayPermission.value = granted
+        if (enabled) {
+            if (granted) {
+                FloatingRescueService.start(app)
+                _statusBanner.value = "Floating Rescue Button active over all apps"
+            } else {
+                FloatingRescueService.openOverlayPermissionSettings(app)
+                _statusBanner.value = "Allow 'Display over other apps' so the Floating Rescue Button works everywhere."
+            }
+        } else {
+            FloatingRescueService.stop(app)
+            _statusBanner.value = "System Floating Rescue Button stopped"
+        }
+    }
+
+    fun openOverlayPermissionSettings() {
+        FloatingRescueService.openOverlayPermissionSettings(app)
+    }
+
+    fun toggleSystemHookSafety() {
+        val nextEnabled = !systemHookSettings.value.hookEnabled
+        vectorBridge.updateHookSettings { it.copy(hookEnabled = nextEnabled) }
+        val msg = if (nextEnabled) {
+            "CuM system gesture hook ENABLED"
+        } else {
+            "CuM system gesture hook DISABLED — stock gestures restored"
+        }
+        eventBus.emit(
+            type = if (nextEnabled) CumEventType.GESTURE_STARTED else CumEventType.GESTURE_CANCELLED,
+            source = "SafetyToggle",
+            detail = msg
+        )
+        _statusBanner.value = msg
     }
 
     fun onSystemBridgeEventReceived(type: String, source: String, progress: Float, detail: String) {

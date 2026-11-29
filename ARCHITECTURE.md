@@ -42,10 +42,14 @@ CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (
 │       │   │   │       └── PagedWallpaperRepository.kt
 │       │   │   ├── xposed/
 │       │   │   │   └── CumXposedModule.kt
+│       │   │   ├── overlay/
+│       │   │   │   └── FloatingRescueService.kt
 │       │   │   └── ui/
 │       │   │       ├── CumNavGraph.kt
 │       │   │       ├── CumViewModel.kt
-│       │   │       ├── components/AppIconView.kt
+│       │   │       ├── components/
+│       │   │       │   ├── AppIconView.kt
+│       │   │       │   └── InAppRescuePill.kt
 │       │   │       ├── lab/GestureLabScreen.kt
 │       │   │       ├── recents/VerticalRecentsScreen.kt
 │       │   │       ├── settings/SettingsScreen.kt
@@ -89,7 +93,8 @@ CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (
 - **`LauncherWorkspaceRepository`**: Manages multi-page workspace layout, dock shortcuts, and launcher grid settings in `filesDir/launcher_workspace.json`. Seeds initial pages from installed device apps on first launch.
 - **`PagedWallpaperRepository` & `PagedWallpaperCanvas`**: Strictly separated from Launcher persistence (`filesDir/paged_wallpaper.json` and `filesDir/wallpapers/`). Renders per-page built-in or user-picked (`ActivityResultContracts.PickVisualMedia`) wallpapers directly behind the workspace `HorizontalPager`, driven by real `currentPage + currentPageOffsetFraction` scroll progress.
 - **`RecentTasksRepository` & `VerticalRecentsScreen`**: Tracks CuM-launched app sessions in `filesDir/recent_tasks.json` and presents them in a vertical card deck with lock/pin protection, horizontal swipe-to-dismiss, and tap-to-resume.
-- **`CumEventBus`, `GestureLabRepository`, & `GestureLabScreen`**: Combines Vector status verification cards, clickable privileged test actions (`Test Back`, `Test Home`, `Test Recents`), live `RemotePreferences` gesture/suppression toggles, in-app gesture sandbox, and live event stream logs.
+- **`CumEventBus`, `GestureLabRepository`, & `GestureLabScreen`**: Combines Vector status verification cards, clickable privileged test actions (`Test Back`, `Test Home`, `Test Recents`), live `RemotePreferences` gesture/suppression toggles, floating rescue overlay controls, in-app gesture sandbox, and live event stream logs.
+- **`overlay/FloatingRescueService` & `InAppRescuePillOverlay`**: Draggable system-wide `TYPE_APPLICATION_OVERLAY` (`specialUse` foreground service with `SYSTEM_ALERT_WINDOW`) + in-app Compose fallback pill providing an emergency one-tap system-hook kill-switch (`Disable System Hook`), fallback Back/Home/Recents actions, and a quick installed/recent app swapper strip.
 - **`CumBackupManager` & `SettingsScreen`**: Exports/imports Launcher-only JSON, Wallpaper-only JSON, or a unified CuM JSON bundle via Storage Access Framework (`CreateDocument` / `OpenDocument`), and displays `BuildConfig.VERSION_NAME` and `BuildConfig.VERSION_CODE`.
 
 ## Persistence boundaries

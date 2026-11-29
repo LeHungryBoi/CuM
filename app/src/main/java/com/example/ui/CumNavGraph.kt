@@ -22,6 +22,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.core.events.CumEventType
+import com.example.ui.components.InAppRescuePillOverlay
 import com.example.ui.lab.GestureLabScreen
 import com.example.ui.recents.VerticalRecentsScreen
 import com.example.ui.settings.SettingsScreen
@@ -54,6 +55,9 @@ fun CumApp(viewModel: CumViewModel) {
     val gestureConfig by viewModel.gestureConfig.collectAsStateWithLifecycle()
     val systemHookSettings by viewModel.systemHookSettings.collectAsStateWithLifecycle()
     val vectorStatus by viewModel.vectorStatus.collectAsStateWithLifecycle()
+    val hasOverlayPermission by viewModel.hasOverlayPermission.collectAsStateWithLifecycle()
+    val isFloatingOverlayRunning by viewModel.isFloatingOverlayRunning.collectAsStateWithLifecycle()
+    val pendingRoute by viewModel.pendingRoute.collectAsStateWithLifecycle()
     val lastActionTestOutcome by viewModel.lastActionTestOutcome.collectAsStateWithLifecycle()
     val eventHistory by viewModel.eventHistory.collectAsStateWithLifecycle()
     val isDefaultHome by viewModel.isDefaultHome.collectAsStateWithLifecycle()
@@ -69,6 +73,17 @@ fun CumApp(viewModel: CumViewModel) {
         if (msg != null) {
             snackbarHostState.showSnackbar(msg)
             viewModel.clearStatusBanner()
+        }
+    }
+
+    LaunchedEffect(pendingRoute, isInitializing) {
+        if (!isInitializing && pendingRoute != null) {
+            when (pendingRoute) {
+                "recents" -> navController.navigate(VerticalRecentsRoute) { launchSingleTop = true }
+                "gesture_lab" -> navController.navigate(GestureLabRoute) { launchSingleTop = true }
+                "home" -> navController.popBackStack(WorkspaceRoute, inclusive = false)
+            }
+            viewModel.consumePendingRoute()
         }
     }
 
@@ -148,9 +163,13 @@ fun CumApp(viewModel: CumViewModel) {
                     composable<VerticalRecentsRoute> {
                         VerticalRecentsScreen(
                             sessions = recentSessions,
+                            installedApps = installedApps,
                             loadAppIcon = viewModel::loadAppIcon,
                             onResumeSession = { session, bounds ->
                                 viewModel.launchRecentSession(session, rootView, bounds)
+                            },
+                            onLaunchInstalledApp = { app, bounds ->
+                                viewModel.launchInstalledApp(app, "QuickSwitch", rootView, bounds)
                             },
                             onToggleLock = viewModel::toggleRecentLock,
                             onDismissSession = viewModel::dismissRecentSession,
@@ -165,12 +184,17 @@ fun CumApp(viewModel: CumViewModel) {
                             config = gestureConfig,
                             systemHookSettings = systemHookSettings,
                             vectorStatus = vectorStatus,
+                            hasOverlayPermission = hasOverlayPermission,
+                            isFloatingOverlayRunning = isFloatingOverlayRunning,
                             lastActionTestOutcome = lastActionTestOutcome,
                             eventHistory = eventHistory,
                             isDefaultHome = isDefaultHome,
                             eventBus = viewModel.eventBus,
                             onUpdateConfig = viewModel::updateGestureConfig,
                             onUpdateSystemHookSettings = viewModel::updateSystemHookSettings,
+                            onSetFloatingOverlayEnabled = viewModel::setFloatingOverlayEnabled,
+                            onOpenOverlayPermissionSettings = viewModel::openOverlayPermissionSettings,
+                            onToggleHookSafety = viewModel::toggleSystemHookSafety,
                             onVerifyVector = { viewModel.verifyVectorStatus(silent = false) },
                             onRequestScopes = viewModel::requestVectorScopes,
                             onTestPrivilegedAction = viewModel::testPrivilegedAction,
@@ -197,6 +221,33 @@ fun CumApp(viewModel: CumViewModel) {
                         )
                     }
                 }
+            }
+
+            if (!isInitializing && gestureConfig.inAppRescuePillEnabled && !isFloatingOverlayRunning) {
+                InAppRescuePillOverlay(
+                    hookSettings = systemHookSettings,
+                    vectorStatus = vectorStatus,
+                    installedApps = installedApps,
+                    hasOverlayPermission = hasOverlayPermission,
+                    loadAppIcon = viewModel::loadAppIcon,
+                    onToggleHook = viewModel::toggleSystemHookSafety,
+                    onSwapToApp = { app ->
+                        viewModel.launchInstalledApp(app, "InAppRescue", rootView, null)
+                    },
+                    onOpenRecents = {
+                        navController.navigate(VerticalRecentsRoute) { launchSingleTop = true }
+                    },
+                    onGoHome = {
+                        navController.popBackStack(WorkspaceRoute, inclusive = false)
+                    },
+                    onOpenGestureLab = {
+                        navController.navigate(GestureLabRoute) { launchSingleTop = true }
+                    },
+                    onEnableSystemOverlay = {
+                        viewModel.setFloatingOverlayEnabled(true)
+                    },
+                    onTestAction = viewModel::testPrivilegedAction
+                )
             }
 
             SnackbarHost(

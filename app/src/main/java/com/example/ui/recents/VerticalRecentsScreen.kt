@@ -8,7 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,8 +73,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.apps.InstalledAppInfo
 import com.example.core.events.SourceBounds
 import com.example.core.recents.RecentTaskSession
+import com.example.ui.components.AppShortcutTile
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -83,8 +87,10 @@ import kotlin.math.roundToInt
 @Composable
 fun VerticalRecentsScreen(
     sessions: List<RecentTaskSession>,
+    installedApps: List<InstalledAppInfo>,
     loadAppIcon: suspend (String, String) -> ImageBitmap?,
     onResumeSession: (RecentTaskSession, SourceBounds?) -> Unit,
+    onLaunchInstalledApp: (InstalledAppInfo, SourceBounds?) -> Unit,
     onToggleLock: (String) -> Unit,
     onDismissSession: (String) -> Unit,
     onClearUnlocked: () -> Unit,
@@ -212,6 +218,39 @@ fun VerticalRecentsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (installedApps.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Text(
+                            text = "Quick Switch Installed Apps",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            installedApps.take(12).forEach { app ->
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.width(80.dp)
+                                ) {
+                                    AppShortcutTile(
+                                        label = app.label,
+                                        packageName = app.packageName,
+                                        activityName = app.activityName,
+                                        iconSize = 40.dp,
+                                        loadIcon = loadAppIcon,
+                                        onClick = { bounds -> onLaunchInstalledApp(app, bounds) },
+                                        modifier = Modifier.padding(4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(18.dp))
                     Button(onClick = onBack, modifier = Modifier.testTag("recents_return_workspace")) {
                         Text("Return to Workspace")

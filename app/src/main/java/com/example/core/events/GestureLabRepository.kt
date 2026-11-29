@@ -20,6 +20,8 @@ class GestureLabRepository(private val context: Context) {
         val SPRING_STIFFNESS = floatPreferencesKey("spring_stiffness")
         val DAMPING_RATIO = floatPreferencesKey("damping_ratio")
         val SHOW_HUD = booleanPreferencesKey("show_hud")
+        val FLOATING_OVERLAY_ENABLED = booleanPreferencesKey("floating_overlay_enabled")
+        val IN_APP_RESCUE_PILL_ENABLED = booleanPreferencesKey("in_app_rescue_pill_enabled")
     }
 
     val config: Flow<GestureLabConfig> = context.gestureLabDataStore.data.map { prefs ->
@@ -28,7 +30,9 @@ class GestureLabRepository(private val context: Context) {
             commitThreshold = prefs[Keys.COMMIT_THRESHOLD] ?: 0.34f,
             transitionSpringStiffness = prefs[Keys.SPRING_STIFFNESS] ?: 420f,
             transitionDampingRatio = prefs[Keys.DAMPING_RATIO] ?: 0.82f,
-            showTelemetryHud = prefs[Keys.SHOW_HUD] ?: false
+            showTelemetryHud = prefs[Keys.SHOW_HUD] ?: false,
+            floatingOverlayEnabled = prefs[Keys.FLOATING_OVERLAY_ENABLED] ?: false,
+            inAppRescuePillEnabled = prefs[Keys.IN_APP_RESCUE_PILL_ENABLED] ?: true
         )
     }
 
@@ -39,7 +43,9 @@ class GestureLabRepository(private val context: Context) {
                 commitThreshold = prefs[Keys.COMMIT_THRESHOLD] ?: 0.34f,
                 transitionSpringStiffness = prefs[Keys.SPRING_STIFFNESS] ?: 420f,
                 transitionDampingRatio = prefs[Keys.DAMPING_RATIO] ?: 0.82f,
-                showTelemetryHud = prefs[Keys.SHOW_HUD] ?: false
+                showTelemetryHud = prefs[Keys.SHOW_HUD] ?: false,
+                floatingOverlayEnabled = prefs[Keys.FLOATING_OVERLAY_ENABLED] ?: false,
+                inAppRescuePillEnabled = prefs[Keys.IN_APP_RESCUE_PILL_ENABLED] ?: true
             )
             val next = transform(current)
             prefs[Keys.EDGE_ZONE_DP] = next.edgeZoneWidthDp.coerceIn(12f, 64f)
@@ -47,6 +53,8 @@ class GestureLabRepository(private val context: Context) {
             prefs[Keys.SPRING_STIFFNESS] = next.transitionSpringStiffness.coerceIn(180f, 900f)
             prefs[Keys.DAMPING_RATIO] = next.transitionDampingRatio.coerceIn(0.45f, 1.0f)
             prefs[Keys.SHOW_HUD] = next.showTelemetryHud
+            prefs[Keys.FLOATING_OVERLAY_ENABLED] = next.floatingOverlayEnabled
+            prefs[Keys.IN_APP_RESCUE_PILL_ENABLED] = next.inAppRescuePillEnabled
         }
     }
 }

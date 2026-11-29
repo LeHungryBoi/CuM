@@ -52,7 +52,9 @@ data class GestureLabConfig(
     val commitThreshold: Float = 0.34f,
     val transitionSpringStiffness: Float = 420f,
     val transitionDampingRatio: Float = 0.82f,
-    val showTelemetryHud: Boolean = false
+    val showTelemetryHud: Boolean = false,
+    val floatingOverlayEnabled: Boolean = false,
+    val inAppRescuePillEnabled: Boolean = true
 )
 
 class CumEventBus {

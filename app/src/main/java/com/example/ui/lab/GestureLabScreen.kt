@@ -30,11 +30,14 @@ import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.ViewStream
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -85,12 +88,17 @@ fun GestureLabScreen(
     config: GestureLabConfig,
     systemHookSettings: SystemHookSettings,
     vectorStatus: VectorServiceStatus,
+    hasOverlayPermission: Boolean,
+    isFloatingOverlayRunning: Boolean,
     lastActionTestOutcome: Pair<Boolean, String>?,
     eventHistory: List<CumEventRecord>,
     isDefaultHome: Boolean,
     eventBus: CumEventBus,
     onUpdateConfig: ((GestureLabConfig) -> GestureLabConfig) -> Unit,
     onUpdateSystemHookSettings: ((SystemHookSettings) -> SystemHookSettings) -> Unit,
+    onSetFloatingOverlayEnabled: (Boolean) -> Unit,
+    onOpenOverlayPermissionSettings: () -> Unit,
+    onToggleHookSafety: () -> Unit,
     onVerifyVector: () -> Unit,
     onRequestScopes: () -> Unit,
     onTestPrivilegedAction: (SystemGestureAction) -> Unit,
@@ -138,6 +146,104 @@ fun GestureLabScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 0. Floating Rescue Button & Emergency Kill-Switch
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp)
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Floating Rescue & App Swapper",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.Layers,
+                        contentDescription = null,
+                        tint = if (isFloatingOverlayRunning) Color(0xFF4ADE80) else MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Text(
+                    text = "Keeps a draggable rescue pill on screen so you can swap apps, navigate Back/Home, or instantly disable gesture interception if needed.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                VerificationRow(
+                    label = "Display Over Other Apps",
+                    detail = if (hasOverlayPermission) "Permission granted" else "Required for floating button outside CuM",
+                    ok = hasOverlayPermission
+                )
+                VerificationRow(
+                    label = "System Floating Overlay",
+                    detail = if (isFloatingOverlayRunning) "Running on top of all apps" else "Stopped (in-app fallback pill active if enabled)",
+                    ok = isFloatingOverlayRunning
+                )
+
+                HookSwitchRow(
+                    title = "Floating Button Over All Apps",
+                    subtitle = "Draggable rescue & app-swapper overlay across system apps",
+                    checked = config.floatingOverlayEnabled && isFloatingOverlayRunning,
+                    onCheckedChange = onSetFloatingOverlayEnabled,
+                    testTag = "floating_overlay_switch"
+                )
+                HookSwitchRow(
+                    title = "In-App Rescue Pill Fallback",
+                    subtitle = "Show draggable rescue pill inside CuM when system overlay is off",
+                    checked = config.inAppRescuePillEnabled,
+                    onCheckedChange = { enabled ->
+                        onUpdateConfig { it.copy(inAppRescuePillEnabled = enabled) }
+                    },
+                    testTag = "in_app_rescue_switch"
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            if (hasOverlayPermission) {
+                                onSetFloatingOverlayEnabled(!isFloatingOverlayRunning)
+                            } else {
+                                onOpenOverlayPermissionSettings()
+                            }
+                        },
+                        modifier = Modifier.weight(1f).testTag("overlay_permission_or_toggle_button")
+                    ) {
+                        Text(
+                            if (!hasOverlayPermission) "Allow Overlay"
+                            else if (isFloatingOverlayRunning) "Hide Float"
+                            else "Show Float"
+                        )
+                    }
+                    Button(
+                        onClick = onToggleHookSafety,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (systemHookSettings.hookEnabled) Color(0xFFBE123C) else Color(0xFF0E7490)
+                        ),
+                        modifier = Modifier.weight(1f).testTag("emergency_hook_toggle_button")
+                    ) {
+                        Icon(Icons.Outlined.PowerSettingsNew, null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (systemHookSettings.hookEnabled) "Disable Hook" else "Enable Hook")
+                    }
+                }
             }
         }
 

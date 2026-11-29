@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshInstalledAppsAndHomeStatus()
+        viewModel.refreshOverlayStatus()
         viewModel.verifyVectorStatus(silent = true)
     }
 
@@ -70,10 +71,16 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
-        if (intent.action == VectorBridgeContract.ACTION_OPEN_CUM_RECENTS) {
-            viewModel.onSystemOpenRecentsRequested()
-        } else if (intent.categories?.contains(Intent.CATEGORY_HOME) == true) {
-            viewModel.onSystemHomeIntentReceived()
+        when {
+            intent.action == VectorBridgeContract.ACTION_OPEN_CUM_RECENTS -> {
+                viewModel.onSystemOpenRecentsRequested()
+            }
+            intent.action == VectorBridgeContract.ACTION_OPEN_GESTURE_LAB -> {
+                viewModel.onOpenGestureLabRequested()
+            }
+            intent.categories?.contains(Intent.CATEGORY_HOME) == true -> {
+                viewModel.onSystemHomeIntentReceived()
+            }
         }
     }
 
