@@ -4,7 +4,7 @@
 
 ## Overview
 
-CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (`:app`) built with Kotlin, Jetpack Compose, Material 3, `libxposed` API `101.0.0`, and Gradle Kotlin DSL (`AGP 9.1.1`, `compileSdk = 36`, `minSdk = 26`). It implements the in-process MultiVerse Launcher workspace, integrated continuous Paged-Wallpaper renderer, versioned gesture/transition event bus, custom Vertical Recent Tasks deck, isolated backup/restore flows, and a Vector/LSPosed system-gesture module (`android` + `com.android.systemui`).
+CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (`:app`) built with Kotlin, Jetpack Compose, Material 3, `libxposed` API `102.0.0`, and Gradle Kotlin DSL (`AGP 9.1.1`, `compileSdk = 36`, `minSdk = 26`). It implements the in-process MultiVerse Launcher workspace, integrated continuous Paged-Wallpaper renderer, versioned gesture/transition event bus, custom Vertical Recent Tasks deck, isolated backup/restore flows, and a Vector/LSPosed system-gesture module (`android` + `com.android.systemui`).
 
 ## Repository map
 
@@ -67,13 +67,16 @@ CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (
 │   ├── PROJECT_DESIGN.md
 │   ├── PROJECT_SETUP.md
 │   ├── RELEASE_SIGNING.md
-│   └── RELEASE_WORKFLOW.md
+│   ├── RELEASE_WORKFLOW.md
+│   └── VECTOR_DEVICE_VALIDATION.md
 ├── gradle/libs.versions.toml
 ├── build.gradle.kts
 ├── settings.gradle.kts
 ├── gradle.properties
 ├── metadata.json
+├── references/Vector/README.md    # tracked Vector/libxposed reference index
 ├── scripts/bootstrap-references.sh
+├── scripts/collect-vector-diagnostics.sh
 ├── .github/workflows/
 │   ├── android-build.yml
 │   └── cleanup-releases.yml
@@ -85,9 +88,9 @@ CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (
 
 ## Implemented components
 
-- **`CumApplication`, `MainActivity`, & `CumNavGraph`**: Initializes `VectorBridgeClient` and `CumEventBus`, declares `CATEGORY_LAUNCHER` / `CATEGORY_HOME` and `ACTION_OPEN_CUM_RECENTS`, registers the bridge `BroadcastReceiver` for system-hook telemetry and SystemUI heartbeats, and refreshes installed apps / Vector probe status on `onResume`.
-- **`core/bridge/*` (`VectorBridgeClient`, `VectorBridgeContract`, `VectorSelfHookProbe`)**: Binds to Vector/LSPosed via `XposedServiceHelper`, syncs `SystemHookSettings` to `system_server` and `SystemUI` via `RemotePreferences` (with local fallback), enforces per-boot manual arming via `Settings.Global.BOOT_COUNT` and boot wall-time guards (`isSessionArmedForBoot`, defaulting `hookEnabled = false` on startup/reboot), probes ART self-hook injection, pings `SystemUI` on demand, and invokes synchronous `PackageManager.checkPermission` tokens against `system_server` for status verification and one-tap privileged action tests (`Test Back`, `Test Home`, `Test Recents`).
-- **`xposed/CumXposedModule`**: Implements `io.github.libxposed.api.XposedModule` (API `101`):
+- **`CumApplication`, `MainActivity`, & `CumNavGraph`**: Initializes the Direct-Boot-safe `VectorBridgeClient` and `CumEventBus`, declares `CATEGORY_LAUNCHER` / `CATEGORY_HOME` and `ACTION_OPEN_CUM_RECENTS`, registers the bridge `BroadcastReceiver` for system-hook telemetry and SystemUI heartbeats, and refreshes installed apps / Vector probe status on `onResume`.
+- **`core/bridge/*` (`VectorBridgeClient`, `VectorBridgeContract`, `VectorSelfHookProbe`)**: Binds to Vector via `XposedServiceHelper`; defers credential-protected local preferences until the user is unlocked (the service provider may start before first unlock); syncs `SystemHookSettings` to `system_server` and SystemUI via `RemotePreferences` (with local fallback), enforces per-boot manual arming via `Settings.Global.BOOT_COUNT` and boot wall-time guards (`isSessionArmedForBoot`, defaulting `hookEnabled = false` on startup/reboot), probes ART self-hook injection, pings `SystemUI` on demand, and uses synchronous `PackageManager.checkPermission` tokens only for the app/system_server probes and one-tap privileged action tests; SystemUI status comes from a separate process heartbeat (`Test Back`, `Test Home`, `Test Recents`).
+- **`xposed/CumXposedModule`**: Implements `io.github.libxposed.api.XposedModule` (API `102`):
   - In `android` (`system_server`): hooks `PermissionManagerServiceImpl`/`PermissionManagerService`/`PackageManagerService.checkPermission` for verification probes and privileged `InputManager.injectInputEvent` / `ACTION_OPEN_CUM_RECENTS` execution, hooks `PointerEventDispatcher.onInputEvent` for global left/right/bottom zone gesture recognition, and conditionally suppresses `InputMonitor`/`InputManagerService.pilferPointers()` while a CuM gesture zone is active — all failing closed (`hookEnabled = false`) on every reboot until manually re-armed in the current boot.
   - In `com.android.systemui`: hooks `EdgeBackGestureHandler` (`isWithinTouchRegion`, `isWithinInsets`, `onMotionEvent`, `onInputEvent`) to suppress native edge-back gestures only when armed in the current boot, and registers an exported receiver to reply to `ACTION_PING_SYSTEMUI` with a live `ACTION_SYSTEMUI_HEARTBEAT`.
   - In CuM's own package: hooks `VectorSelfHookProbe.isModuleHooked()` to verify module classloading/hooking in the app process.
@@ -107,4 +110,4 @@ CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (
 ## Current limitations
 
 - `VerticalRecentsScreen` manages CuM-launched task sessions rather than Android's system-wide Quickstep task snapshots.
-- System-side hooks (`CumXposedModule`) require activation in Vector / LSPosed Manager with scopes `android`, `com.android.systemui`, and `com.aistudio.cumlauncher.vkmqrx` plus a device reboot, and have not yet been runtime-verified on physical Android 16/17 hardware or DerpFest OS (no emulator/ADB available in the cloud build environment).
+- System-side hooks (`CumXposedModule`) require activation in Vector / LSPosed Manager with scopes `android`, `com.android.systemui`, and `com.aistudio.cumlauncher.vkmqrx` plus a device reboot, and have not yet been runtime-verified on the physical OnePlus Ace 6T / DerpFest Android 17 target. Follow `docs/VECTOR_DEVICE_VALIDATION.md`; CI compilation is not proof of system-process injection.
