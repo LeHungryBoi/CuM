@@ -9,7 +9,6 @@ object VectorBridgeContract {
     // Synchronous PackageManager.checkPermission probes handled by system_server hook
     const val PROBE_SYSTEM_SERVER = "$APP_PACKAGE.PROBE_SYSTEM_SERVER"
     const val PROBE_INPUT_HOOK = "$APP_PACKAGE.PROBE_INPUT_HOOK"
-    const val PROBE_SYSTEMUI_HOOK = "$APP_PACKAGE.PROBE_SYSTEMUI_HOOK"
 
     // Synchronous privileged action test commands handled by system_server hook
     const val EXEC_SYSTEM_BACK = "$APP_PACKAGE.EXEC_SYSTEM_BACK"
