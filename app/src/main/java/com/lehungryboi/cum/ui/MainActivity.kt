@@ -35,7 +35,7 @@ class MainActivity : Activity() {
     private var statusRequestPending = false
     private val statusTimeoutRunnable = Runnable {
         statusRequestPending = false
-        if (!hookReady) {
+        if (statusRequestPending && !hookReady) {
             statusView.text = "No status reply from CuM's system-server hook after ${STATUS_TIMEOUT_MS / 1000.0} seconds.\n\nThis does not prove LSPosed itself is disabled. Check that the LSPosed framework is active, CuM is enabled, and its scope includes System Framework. Then reboot and check LSPosed → Logs for CuM entries. See docs/LSPOSED.md."
             lastEventView.text = "No system-server status response reached the CuM app. The test controls remain disabled until this handshake succeeds."
         }
@@ -243,7 +243,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = """
                 Setup:
-                1. Enable CuM in LSPosed for android / System Framework.
+                1. Enable CuM in LSPosed for the System Framework scope (not the separate Android system-dialog process). See docs/LSPOSED.md.
                 2. Reboot, open CuM, and choose the edge or edges to test.
                 3. Enable the observer, then open the gesture test area.
 
@@ -331,6 +331,7 @@ class MainActivity : Activity() {
         disableButton.isEnabled = hookReady && observerEnabled
         testAreaButton.isEnabled = hookReady
         retryConnectionButton.isEnabled = true
+        retryConnectionButton.text = if (statusRequestPending) "Check again" else "Check LSPosed connection"
     }
 
     private fun activeEdgesLabel(): String = buildList {
