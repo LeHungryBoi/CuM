@@ -2,6 +2,17 @@
 
 This template uses GitHub Releases as the normal APK download surface. Actions runs are for build status and logs; do not make users download APKs from workflow Artifacts.
 
+## CuM POC-stage exception
+
+The current `.github/workflows/build.yml` is intentionally a POC workflow rather than the final signed-release workflow:
+
+- Non-default branches publish their own rolling **Pre-release** containing a debug-signed APK.
+- Pull requests run validation only and do not publish.
+- The configured default branch runs validation but does not publish the stable `latest` slot while the APK is debug-signed.
+- Debug signatures can differ between CI runners, so a later POC preview may require uninstalling the previously installed build before installing the new one.
+
+When release signing is configured and the user approves stable distribution, replace this temporary exception with the normal signed stable/preview workflow described below.
+
 ## Branch lifecycle
 
 1. Read the repository's configured **default branch**. It may be named `main`, `master`, or something else; the workflow must read it from GitHub repository metadata rather than hardcode a name.
