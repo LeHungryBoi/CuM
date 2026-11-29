@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.view.Gravity
 import android.view.ViewGroup
@@ -27,6 +29,18 @@ class MainActivity : Activity() {
     private lateinit var enableButton: Button
     private lateinit var disableButton: Button
     private lateinit var testAreaButton: Button
+    private lateinit var retryConnectionButton: Button
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var statusRequestPending = false
+    private val statusTimeoutRunnable = Runnable {
+        statusRequestPending = false
+        if (!hookReady) {
+            statusView.text = "No status reply from CuM's system-server hook after ${STATUS_TIMEOUT_MS / 1000.0} seconds.\n\nThis does not prove LSPosed itself is disabled. Check that the LSPosed framework is active, CuM is enabled, and its scope includes System Framework. Then reboot and check LSPosed → Logs for CuM entries. See docs/LSPOSED.md."
+            lastEventView.text = "No system-server status response reached the CuM app. The test controls remain disabled until this handshake succeeds."
+        }
+        refreshButtons()
+    }
 
     private var receiverRegistered = false
     private var hookReady = false
@@ -45,10 +59,14 @@ class MainActivity : Activity() {
                 statusView.text =
                     "A hook status reply arrived, but its sender UID was rejected: $sentFromUid (expected ${Process.SYSTEM_UID})."
                 lastEventView.text = "The reply reached CuM, but failed system-server sender verification."
+                mainHandler.removeCallbacks(statusTimeoutRunnable)
+                statusRequestPending = false
                 refreshButtons()
                 return
             }
 
+            mainHandler.removeCallbacks(statusTimeoutRunnable)
+            statusRequestPending = false
             val wasHookReady = hookReady
             hookReady = intent.getBooleanExtra(PocContract.EXTRA_HOOK_READY, false)
             observerEnabled = intent.getBooleanExtra(PocContract.EXTRA_ENABLED, false)
@@ -56,7 +74,7 @@ class MainActivity : Activity() {
             val lastEvent = intent.getStringExtra(PocContract.EXTRA_LAST_EVENT).orEmpty()
 
             statusView.text = when {
-                !hookReady -> "System hook has not responded. Enable CuM in LSPosed under the android scope, then reboot."
+                !hookReady -> "CuM replied, but the system-server hook is not ready. Check the LSPosed logs for the failure point."
                 observerEnabled -> "Observer is ON · active edges: ${activeEdgesLabel()}."
                 leftEdgeEnabled || rightEdgeEnabled -> "Hook loaded · observer is OFF."
                 else -> "Hook loaded · choose at least one edge to enable the observer."
@@ -105,6 +123,8 @@ class MainActivity : Activity() {
             unregisterReceiver(statusReceiver)
             receiverRegistered = false
         }
+        mainHandler.removeCallbacks(statusTimeoutRunnable)
+        statusRequestPending = false
         super.onStop()
     }
 
@@ -156,6 +176,13 @@ class MainActivity : Activity() {
             setPadding(0, dp(14), 0, dp(18))
         }
         root.addView(lastEventView, matchWidthWrap())
+
+        retryConnectionButton = Button(this).apply {
+            text = "Check LSPosed connection"
+            isEnabled = true
+            setOnClickListener { requestStatus() }
+        }
+        root.addView(retryConnectionButton, matchWidthWrap())
 
         root.addView(TextView(this).apply {
             text = "Active edge triggers"
@@ -277,10 +304,25 @@ class MainActivity : Activity() {
     }
 
     private fun requestStatus() {
-        sendBroadcast(
-            Intent(PocContract.ACTION_STATUS_REQUEST)
-                .setPackage(PocContract.SYSTEM_PACKAGE)
-        )
+        if (!receiverRegistered) return
+        mainHandler.removeCallbacks(statusTimeoutRunnable)
+        statusRequestPending = true
+        statusView.text = "Checking whether CuM's system-server hook is responding…"
+        lastEventView.text = "Waiting up to ${STATUS_TIMEOUT_MS / 1000.0} seconds for a status reply."
+        refreshButtons()
+        runCatching {
+            sendBroadcast(
+                Intent(PocContract.ACTION_STATUS_REQUEST)
+                    .setPackage(PocContract.SYSTEM_PACKAGE)
+            )
+        }.onFailure { error ->
+            statusRequestPending = false
+            statusView.text = "Could not send the status request: ${error.message}"
+            lastEventView.text = "The request failed in the CuM app process before reaching system_server."
+            refreshButtons()
+            return
+        }
+        mainHandler.postDelayed(statusTimeoutRunnable, STATUS_TIMEOUT_MS)
     }
 
     private fun refreshButtons() {
@@ -288,6 +330,7 @@ class MainActivity : Activity() {
         enableButton.isEnabled = hookReady && !observerEnabled && (leftEdgeEnabled || rightEdgeEnabled)
         disableButton.isEnabled = hookReady && observerEnabled
         testAreaButton.isEnabled = hookReady
+        retryConnectionButton.isEnabled = true
     }
 
     private fun activeEdgesLabel(): String = buildList {
@@ -301,5 +344,6 @@ class MainActivity : Activity() {
     companion object {
         private const val PREF_LEFT_EDGE = "left_edge_enabled"
         private const val PREF_RIGHT_EDGE = "right_edge_enabled"
+        private const val STATUS_TIMEOUT_MS = 2500L
     }
 }
