@@ -38,6 +38,7 @@ internal object SystemServerRuntime {
     @Volatile private var rightEdgeEnabled = true
     @Volatile private var lastEvent = "No input event received yet."
     @Volatile private var lastError = ""
+    @Volatile private var inputHookError = ""
 
     private data class TouchStart(
         val edge: EdgeSwipeRecognizer.Edge?,
@@ -90,19 +91,28 @@ internal object SystemServerRuntime {
                 .maxByOrNull { it.parameterTypes.size }
 
             if (filterMethod == null) {
-                lastError = "InputManagerService.filterInputEvent was not found."
-                log(lastError)
-                return
-            }
-
-            XposedBridge.hookMethod(filterMethod, object : XC_MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam) {
-                    if (!enabled) return
-                    val event = param.args.firstOrNull() as? MotionEvent ?: return
-                    observeMotionEvent(event)
-                    // Intentionally do not set param.result: Android receives the original event.
+                // Keep installing the start() hook so the app can still report a useful
+                // diagnostic instead of remaining on the generic "waiting" screen forever.
+                inputHookError = "InputManagerService.filterInputEvent was not found; input events cannot be observed on this ROM."
+                log(inputHookError)
+            } else {
+                try {
+                    XposedBridge.hookMethod(filterMethod, object : XC_MethodHook() {
+                        override fun beforeHookedMethod(param: MethodHookParam) {
+                            if (!enabled) return
+                            val event = param.args.firstOrNull() as? MotionEvent ?: return
+                            observeMotionEvent(event)
+                            // Intentionally do not set param.result: Android receives the original event.
+                        }
+                    })
+                    inputHookError = ""
+                    log("Hooked InputManagerService.filterInputEvent.")
+                } catch (error: Throwable) {
+                    inputHookError = "Could not hook InputManagerService.filterInputEvent: ${error.message}"
+                    log(inputHookError)
+                    XposedBridge.log(error)
                 }
-            })
+            }
 
             val startMethod = serviceClass.declaredMethods.firstOrNull {
                 it.name == "start" && it.parameterTypes.isEmpty()
@@ -159,9 +169,13 @@ internal object SystemServerRuntime {
 
             registerCommandReceiver(context)
             hookReady = true
-            lastError = ""
+            lastError = inputHookError
             sendStatus()
-            log("InputManagerService is ready. POC remains disarmed until enabled from CuM.")
+            if (inputHookError.isBlank()) {
+                log("InputManagerService is ready. POC remains disarmed until enabled from CuM.")
+            } else {
+                log("System server is attached, but gesture observation is unavailable: $inputHookError")
+            }
         } catch (error: Throwable) {
             hookReady = false
             lastError = "Could not attach to InputManagerService: ${error.message}"
@@ -222,7 +236,7 @@ internal object SystemServerRuntime {
             if (service != null) {
                 inputFilterBridge?.removeIfOwned(service)
             }
-            lastError = ""
+            lastError = inputHookError
             lastEvent = "POC disabled"
             sendStatus()
             log("POC disabled.")
@@ -231,6 +245,12 @@ internal object SystemServerRuntime {
 
         if (!hookReady || context == null || service == null) {
             lastError = "The system-server hook is not ready. Enable the android scope and reboot."
+            sendStatus()
+            return
+        }
+
+        if (inputHookError.isNotBlank()) {
+            lastError = inputHookError
             sendStatus()
             return
         }
