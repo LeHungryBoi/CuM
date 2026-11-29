@@ -8,8 +8,8 @@ import kotlin.math.abs
  * This class only recognizes a completed gesture. It does not consume or mutate input events.
  */
 class RightEdgeSwipeRecognizer(
-    private val edgeWidthPx: Float,
-    private val minimumDistancePx: Float,
+    private var edgeWidthPx: Float,
+    private var minimumDistancePx: Float,
     private val maximumDurationMs: Long = 900L,
     private val maximumCrossAxisRatio: Float = 0.85f
 ) {
@@ -84,6 +84,12 @@ class RightEdgeSwipeRecognizer(
 
             Action.OTHER -> return false
         }
+    }
+
+    @Synchronized
+    fun updateThresholds(edgeWidthPx: Float, minimumDistancePx: Float) {
+        this.edgeWidthPx = edgeWidthPx.coerceAtLeast(1f)
+        this.minimumDistancePx = minimumDistancePx.coerceAtLeast(1f)
     }
 
     @Synchronized
