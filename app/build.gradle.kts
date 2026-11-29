@@ -22,13 +22,6 @@ android {
     }
 
     signingConfigs {
-        create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
-
         val releaseStorePath = System.getenv("ANDROID_KEYSTORE_PATH")
         if (!releaseStorePath.isNullOrBlank()) {
             create("release") {
@@ -51,9 +44,6 @@ android {
             if (releaseConfig != null) {
                 signingConfig = releaseConfig
             }
-        }
-        debug {
-            signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
 
