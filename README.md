@@ -1,18 +1,46 @@
-# Android Agent Template
+# CuM — Control ur MultiVerse
 
-A small, reusable starting point for Android projects maintained with coding agents.
+CuM is an Android launcher and system-interaction project exploring a controllable multi-page workspace, integrated wallpaper rendering, gesture-driven navigation, app transitions, and a custom Recent Tasks experience.
 
-## Use
+The project is currently in its design and feasibility stage. The repository contains the central product design, coding-agent instructions, release guidance, and pinned upstream source references. It does not yet contain the Android application or Launcher implementation.
 
-First enable **Settings → General → Template repository** for this repository. Then create new repositories with GitHub's **Use this template** button. Keep `AGENTS.md` and `ARCHITECTURE.md` at the repository root.
+## Start here
 
-Copy `.github/workflows/android-build.yml.example` to `.github/workflows/build.yml` after adding an Android Gradle project. Then configure the Gradle signing setup and adjust the tasks and APK output path. The workflow automatically assigns Android version numbers and maintains one stable `latest` Release for the repository's default branch plus a separate rolling Pre-release for each other branch. See `docs/RELEASE_WORKFLOW.md` for the exact behavior and Gradle setup.
+- **[Project design](docs/PROJECT_DESIGN.md):** product direction, confirmed decisions, architecture proposals, reference repositories, open questions, and milestones.
+- **[Architecture](ARCHITECTURE.md):** what is currently implemented in this repository.
+- **[Agent instructions](AGENTS.md):** engineering conventions and the mandatory rule for keeping the central design current.
 
-## Included
+## Clone with references
 
-- Agent instructions focused on small modules, tests, and current-state architecture docs.
-- An architecture document structure.
-- An example GitHub Actions workflow using JDK 21 and Gradle 9.9.3, with automatic Android versioning and rolling Releases.
-- A stable APK Release for the configured default branch and a separate rolling Pre-release APK for each feature branch.
-- A branch, release, and versioning guide for coding agents.
-- Release-signing guidance. Never commit a private release keystore.
+The EdgeX and XGesture source repositories are pinned as read-only Git submodules under `references/`.
+
+Clone them together with CuM:
+
+```bash
+git clone --recurse-submodules https://github.com/LeHungryBoi/CuM.git
+```
+
+For an existing clone, initialize or repair the submodules with:
+
+```bash
+bash scripts/bootstrap-references.sh
+```
+
+A normal `git clone` does not initialize submodules by default. Agent/cloud environments must run the bootstrap script or enable recursive submodules in their checkout action.
+
+## Project principles
+
+- Keep the Launcher, system bridge, and Paged-Wallpaper feature separated by responsibility.
+- Keep Paged-Wallpaper settings, assets, and backup data independent from generic Launcher settings.
+- Use root/LSPosed references for feasibility research; do not assume a root hook automatically replaces Android's real Recents or App Window transition system.
+- Treat upstream repositories as pinned research references, not build dependencies.
+- Do not depend on QuickSwitch.
+
+## Build and release documentation
+
+The repository retains the Android build and rolling-release template guidance for the implementation stage:
+
+- [Release workflow and automatic versioning](docs/RELEASE_WORKFLOW.md)
+- [Release signing](docs/RELEASE_SIGNING.md)
+
+An Android Gradle project and its CI workflow must be added and configured before APK build/release instructions apply.
