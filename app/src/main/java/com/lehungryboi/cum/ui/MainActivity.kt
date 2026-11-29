@@ -41,7 +41,13 @@ class MainActivity : Activity() {
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != PocContract.ACTION_STATUS_RESPONSE) return
-            if (Build.VERSION.SDK_INT >= 34 && sentFromUid != Process.SYSTEM_UID) return
+            if (Build.VERSION.SDK_INT >= 34 && sentFromUid != Process.SYSTEM_UID) {
+                statusView.text =
+                    "A hook status reply arrived, but its sender UID was rejected: $sentFromUid (expected ${Process.SYSTEM_UID})."
+                lastEventView.text = "The reply reached CuM, but failed system-server sender verification."
+                refreshButtons()
+                return
+            }
 
             val wasHookReady = hookReady
             hookReady = intent.getBooleanExtra(PocContract.EXTRA_HOOK_READY, false)
