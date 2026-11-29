@@ -10,7 +10,7 @@ Instructions for coding agents working in this repository.
 
 ## Source of truth: design and architecture
 
-Read `docs/PROJECT_DESIGN.md` before making product-level or system-architecture decisions.
+Read `docs/PROJECT_DESIGN.md` before making product-level or system-architecture decisions. Read `docs/LSPOSED.md` before changing Xposed/LSPosed entry points, scopes, hook lifecycle, or app/system_server status communication.
 
 These documents have different responsibilities:
 
@@ -70,6 +70,7 @@ For an existing clone, run the bootstrap script above. GitHub Actions checkout s
 
 - Respect Android lifecycle, background execution limits, permissions, and API-level differences.
 - Treat root, Shizuku, Accessibility, LSPosed/Xposed, hidden APIs, and privileged permissions as separate integration mechanisms. Do not conflate their capabilities.
+- Keep `docs/LSPOSED.md` aligned with the actual module API generation, entry point, manifest/scope metadata, startup lifecycle, status handshake, and supported Manager scope labels. Re-check official LSPosed documentation before changing these assumptions.
 - Do not assume root alone grants a supported way to control real task surfaces, system navigation, or the Recents provider.
 - Do not assume an ordinary application overlay is equivalent to a system UI or Recents surface.
 - Prefer narrow system-side hooks and keep product behavior/UI in CuM's own process where practical.
@@ -93,7 +94,7 @@ For an existing clone, run the bootstrap script above. GitHub Actions checkout s
 1. Review the diff for unrelated or generated changes.
 2. Run the most relevant unit tests and build tasks available.
 3. Update `ARCHITECTURE.md` to match the implementation and `docs/PROJECT_DESIGN.md` to match any confirmed design decision or changed direction.
-4. Check that submodule pointers, `.gitmodules`, bootstrap instructions, and reference documentation agree.
+4. Check that submodule pointers, `.gitmodules`, bootstrap instructions, and reference documentation agree. Verify reference freshness against upstream HEAD when asked; a pin is intentionally fixed and must not be called current without checking it.
 5. Report exact verification results and remaining limitations.
 
 ## Branches and rolling GitHub Releases
