@@ -96,6 +96,7 @@ class VectorBridgeClient(private val context: Context) {
                             selfHookInjected = false,
                             systemServerHookActive = false,
                             inputHookActive = false,
+                            remotePreferencesReady = false,
                             systemUiHookActive = false,
                             systemUiDetail = "Awaiting a fresh SystemUI heartbeat",
                             diagnosticSummary = "XposedService binder disconnected; hook state is unverified."
@@ -195,6 +196,9 @@ class VectorBridgeClient(private val context: Context) {
         val inputHookOk = runCatching {
             pm.checkPermission(VectorBridgeContract.PROBE_INPUT_HOOK, pkg) == PackageManager.PERMISSION_GRANTED
         }.getOrDefault(false)
+        val remotePrefsOk = runCatching {
+            pm.checkPermission(VectorBridgeContract.PROBE_REMOTE_PREFS_READY, pkg) == PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
         // SystemUI runs in a separate process. Its hook state is reported by the heartbeat,
         // not by a system_server permission probe (which cannot see SystemUI's static fields).
         _status.update {
@@ -222,7 +226,8 @@ class VectorBridgeClient(private val context: Context) {
                 !scopes.contains("android") -> append("Vector service is bound, but the 'android' (system_server) scope is missing.")
                 !systemServerOk -> append("Service is bound, but the system_server verification hook did not answer. Inspect Vector module-load logs and reboot after changing scopes.")
                 !inputHookOk -> append("system_server answered, but PointerEventDispatcher was not hooked on this ROM. Inspect CuM-Vector hook-install logs.")
-                else -> append("Vector API $apiVersion: system_server and PointerEventDispatcher hooks verified.")
+                !remotePrefsOk -> append("system_server hooks are installed, but RemotePreferences has not synchronized yet. Check the module's service logs.")
+                else -> append("Vector API $apiVersion: system_server, input hook, and RemotePreferences verified.")
             }
         }
 
@@ -235,6 +240,7 @@ class VectorBridgeClient(private val context: Context) {
             selfHookInjected = selfHooked,
             systemServerHookActive = systemServerOk,
             inputHookActive = inputHookOk,
+            remotePreferencesReady = remotePrefsOk,
             systemUiHookActive = _status.value.systemUiHookActive,
             lastVerifiedMillis = System.currentTimeMillis(),
             diagnosticSummary = summary
