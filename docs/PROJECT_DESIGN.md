@@ -24,6 +24,8 @@ The project is at the design and feasibility stage. This document intentionally 
 | LOCKED | **Do not depend on QuickSwitch.** It is no longer a viable maintained integration path, and its manager app is not open source. | Do not make QuickSwitch a dependency, setup requirement, or assumed Recents provider. |
 | LOCKED | Keep EdgeX and XGesture as external source references using Git submodules under `references/`. | Pin upstream commits; initialize references during agent setup; treat them as read-only. |
 | LOCKED | Maintain this central design document. | Agents must update it when a feature's final form or a project decision is explicitly confirmed. |
+| LOCKED | The first gesture POC is observer-only and must preserve the original Android input stream. | Do not consume or cancel Back/Home gestures in this first POC. |
+| LOCKED | Any armed gesture POC must show a floating emergency-stop control before input observation is enabled. | If the stop control cannot be shown, refuse to arm. The observer starts disabled after every system-server restart. |
 | DIRECTION | Prefer root/LSPosed-level input interception research over ROM-specific SystemUI patches. | Study system input hooks and a small system bridge; validate on the target ROM before committing to the design. |
 | DIRECTION | Keep Paged-Wallpaper's settings and data separate from Launcher settings and data. | Treat it as an isolated feature/module with its own persistence and backup boundary. |
 | DIRECTION | The Launcher should own workspace page position and wallpaper rendering if the integrated design is adopted. | Prefer rendering from actual workspace state over guessing static-wallpaper crop/scroll behavior or relying on a separate Live Wallpaper surface. |
@@ -171,11 +173,12 @@ Record the exact ROM build, Android build, root provider, LSPosed/Xposed framewo
 
 1. **Reference environment:** initialize the pinned submodules and document the exact source locations relevant to input hooks and overlays.
 2. **Launcher evaluation:** compare candidate launchers against the criteria in section 3.1; do not fork until a baseline is selected.
-3. **System-hook proof of concept:** log a narrowly scoped gesture/input event on the target ROM; prove cancellation/dispatch behavior and recovery before showing custom UI.
-4. **IPC proof of concept:** pass lifecycle events from the system-side component to a minimal CuM process receiver, including cancellation and process restart.
-5. **Workspace proof of concept:** maintain real page progress in a Launcher workspace and render a multi-page wallpaper from that state.
-6. **Recent UI proof of concept:** draw the desired vertical layout, then separately validate access and control of actual recent tasks.
-7. **Integrated transition design:** only after the previous capabilities are proven, coordinate app launch/close transitions, task bounds, wallpaper, and custom Recents.
+3. **System-hook observer POC:** receive a narrowly scoped right-edge swipe in `system_server` without consuming or changing the original MotionEvent stream. Show the floating emergency-stop pill before arming, and start disarmed after every system-server restart. Verify Android Back remains functional.
+4. **Gesture-control feasibility:** only after the observer POC is stable, separately investigate how to cancel or redirect a gesture safely. Do not silently turn the observer into an input-consuming hook.
+5. **IPC proof of concept:** pass lifecycle events from the system-side component to a minimal CuM process receiver, including cancellation and process restart.
+6. **Workspace proof of concept:** maintain real page progress in a Launcher workspace and render a multi-page wallpaper from that state.
+7. **Recent UI proof of concept:** draw the desired vertical layout, then separately validate access and control of actual recent tasks.
+8. **Integrated transition design:** only after the previous capabilities are proven, coordinate app launch/close transitions, task bounds, wallpaper, and custom Recents.
 
 ## 8. How this document is maintained
 
@@ -188,3 +191,46 @@ This document is the source of truth for **intended product behavior and accepte
 - Do not append a dated changelog here. Git history records edits; this document describes the current decision state.
 - Keep `ARCHITECTURE.md` focused on what is actually present in the repository. Update it when implementation, module layout, data flow, or runtime behavior changes.
 - Keep `README.md` focused on project orientation and setup; link to this document rather than duplicating the full design.
+
+
+## 9. Current gesture observer POC
+
+The first implementation experiment is deliberately smaller than the eventual system-navigation design.
+
+### Confirmed POC behavior
+
+- The LSPosed module loads only in the `android` / `system_server` process.
+- It observes a single right-edge swipe moving inward.
+- The original input event is forwarded unchanged. The hook must not consume, cancel, rewrite, or delay the user's Back/Home input.
+- The app process can arm or disarm the observer through an explicit, package-scoped command/status bridge.
+- Before arming input observation, system_server must display an interactive floating emergency-stop pill. If the overlay cannot be displayed, do not enable observation.
+- Tapping the pill disarms the observer immediately, resets its gesture state, removes an input filter only when CuM itself installed that filter, and removes the pill.
+- The observer starts disabled after every system_server restart. It is opt-in for each test session.
+- If the system hook or stop control behaves incorrectly, the recovery path is to disable CuM's LSPosed module and reboot.
+
+### Technical scope
+
+The current implementation investigates the `InputManagerService.filterInputEvent` path. If no input filter is registered, a pass-through filter may be installed so the native input dispatcher activates that path. The pass-through implementation must forward every event with its original policy flags. If another filter is already registered, do not replace it.
+
+The POC overlay is created from system_server using a system overlay window type. It is not the final Recents surface and does not grant CuM ownership of Android task transitions.
+
+### Explicit non-goals
+
+- No gesture consumption or system-navigation replacement.
+- No interception of Home, Back, or Recents actions.
+- No custom Recent Tasks/task-card UI.
+- No app-window animation progress, source icon bounds, or transition synchronization.
+- No Launcher fork or Paged-Wallpaper integration yet.
+- No claim of compatibility beyond a successful test on the target device/ROM.
+
+### Acceptance checks
+
+1. The LSPosed hook loads in the `android` scope on the target device.
+2. The app reports hook readiness after system_server initializes InputManagerService.
+3. Enabling the observer shows the floating stop pill before arming.
+4. A right-edge inward swipe is reported by CuM.
+5. Android's original Back behavior still works after the POC sees the gesture.
+6. Tapping the pill stops observation and removes the CuM-owned filter, if one was installed.
+7. Rebooting leaves the observer disabled until explicitly enabled again.
+
+A successful observer POC proves only that the selected input path and kill-switch overlay work on the tested ROM. It does not prove that CuM can safely replace system navigation or control Recents.
