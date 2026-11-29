@@ -4,7 +4,7 @@
 
 ## Overview
 
-CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (`:app`) built with Kotlin, Jetpack Compose, Material 3, `libxposed` API `102.0.0`, and Gradle Kotlin DSL (`AGP 9.1.1`, `compileSdk = 37`, `minSdk = 26`). It implements the in-process MultiVerse Launcher workspace, integrated continuous Paged-Wallpaper renderer, versioned gesture/transition event bus, custom Vertical Recent Tasks deck, isolated backup/restore flows, and a Vector/LSPosed system-gesture module (`android` + `com.android.systemui`).
+CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (`:app`) built with Kotlin, Jetpack Compose, Material 3, modern `libxposed` module API `102.0.0` plus companion service API `102.0.0`, and Gradle Kotlin DSL (`AGP 9.1.1`, `compileSdk = 37`, `minSdk = 26`). It implements the in-process MultiVerse Launcher workspace, integrated continuous Paged-Wallpaper renderer, versioned gesture/transition event bus, custom Vertical Recent Tasks deck, isolated backup/restore flows, and a system-gesture module using modern libxposed API 102, hosted by Vector, scoped to `system` + `com.android.systemui`.
 
 ## Repository map
 
@@ -19,7 +19,7 @@ CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (
 │       │   ├── resources/META-INF/xposed/
 │       │   │   ├── java_init.list      # com.example.xposed.CumXposedModule
 │       │   │   ├── module.prop         # minApiVersion=102, targetApiVersion=102
-│       │   │   └── scope.list          # android, com.android.systemui, app package
+│       │   │   └── scope.list          # system, com.android.systemui, app package
 │       │   ├── java/com/example/
 │       │   │   ├── CumApplication.kt
 │       │   │   ├── MainActivity.kt
@@ -74,7 +74,15 @@ CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (
 ├── settings.gradle.kts
 ├── gradle.properties
 ├── metadata.json
-├── references/Vector/README.md    # tracked Vector/libxposed reference index
+├── references/
+│   ├── README.md                  # pinned source reference map
+│   ├── libxposed-api/              # modern module API source
+│   ├── libxposed-service/          # framework service API source
+│   ├── libxposed-example/          # official API 102 example module
+│   ├── libxposed-helper/           # optional API 100 helper, not the target API
+│   └── Vector/
+│       ├── README.md              # Vector framework host notes
+│       └── framework/              # pinned Vector framework source
 ├── scripts/bootstrap-references.sh
 ├── scripts/collect-vector-diagnostics.sh
 ├── .github/workflows/
@@ -91,7 +99,7 @@ CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (
 - **`CumApplication`, `MainActivity`, & `CumNavGraph`**: Initializes the Direct-Boot-safe `VectorBridgeClient` and `CumEventBus`, declares `CATEGORY_LAUNCHER` / `CATEGORY_HOME` and `ACTION_OPEN_CUM_RECENTS`, registers the bridge `BroadcastReceiver` for system-hook telemetry and SystemUI heartbeats, and refreshes installed apps / Vector probe status on `onResume`.
 - **`core/bridge/*` (`VectorBridgeClient`, `VectorBridgeContract`, `VectorSelfHookProbe`)**: Binds to Vector via `XposedServiceHelper`; defers credential-protected local preferences until the user is unlocked (the service provider may start before first unlock); syncs `SystemHookSettings` to `system_server` and SystemUI via `RemotePreferences` (with local fallback and retry-on-unavailable readiness probes), enforces per-boot manual arming via `Settings.Global.BOOT_COUNT` and boot wall-time guards (`isSessionArmedForBoot`, defaulting `hookEnabled = false` on startup/reboot), probes ART self-hook injection, pings `SystemUI` on demand, and uses synchronous `PackageManager.checkPermission` tokens only for the app/system_server probes and one-tap privileged action tests; SystemUI status comes from a separate process heartbeat (`Test Back`, `Test Home`, `Test Recents`).
 - **`xposed/CumXposedModule`**: Implements `io.github.libxposed.api.XposedModule` (API `102`):
-  - In `android` (`system_server`): hooks `PermissionManagerServiceImpl`/`PermissionManagerService`/`PackageManagerService.checkPermission` for verification probes and privileged `InputManager.injectInputEvent` / `ACTION_OPEN_CUM_RECENTS` execution, hooks `PointerEventDispatcher.onInputEvent` for global left/right/bottom zone gesture recognition, and conditionally suppresses `InputMonitor`/`InputManagerService.pilferPointers()` while a CuM gesture zone is active — all failing closed (`hookEnabled = false`) on every reboot until manually re-armed in the current boot.
+  - In `system` (`system_server`): hooks `PermissionManagerServiceImpl`/`PermissionManagerService`/`PackageManagerService.checkPermission` for verification probes and privileged `InputManager.injectInputEvent` / `ACTION_OPEN_CUM_RECENTS` execution, hooks `PointerEventDispatcher.onInputEvent` for global left/right/bottom zone gesture recognition, and conditionally suppresses `InputMonitor`/`InputManagerService.pilferPointers()` while a CuM gesture zone is active — all failing closed (`hookEnabled = false`) on every reboot until manually re-armed in the current boot.
   - In `com.android.systemui`: hooks `EdgeBackGestureHandler` (`isWithinTouchRegion`, `isWithinInsets`, `onMotionEvent`, `onInputEvent`) to suppress native edge-back gestures only when armed in the current boot, and registers an exported receiver to reply to `ACTION_PING_SYSTEMUI` with a live `ACTION_SYSTEMUI_HEARTBEAT`.
   - In CuM's own package: hooks `VectorSelfHookProbe.isModuleHooked()` to verify module classloading/hooking in the app process.
 - **`InstalledAppsRepository`**: Queries launchable apps via `PackageManager` using a targeted `<queries>` manifest declaration (no `QUERY_ALL_PACKAGES`), caches app icons, dispatches launches with `ActivityOptions.makeClipRevealAnimation` when source bounds are available, and opens System Home App Settings.
@@ -110,4 +118,4 @@ CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (
 ## Current limitations
 
 - `VerticalRecentsScreen` manages CuM-launched task sessions rather than Android's system-wide Quickstep task snapshots.
-- System-side hooks (`CumXposedModule`) require activation in Vector / LSPosed Manager with scopes `android`, `com.android.systemui`, and `com.aistudio.cumlauncher.vkmqrx` plus a device reboot, and have not yet been runtime-verified on the physical OnePlus Ace 6T / DerpFest Android 17 target. Follow `docs/VECTOR_DEVICE_VALIDATION.md`; CI compilation is not proof of system-process injection.
+- System-side hooks (`CumXposedModule`) require activation in Vector Manager with scopes `system`, `com.android.systemui`, and `com.aistudio.cumlauncher.vkmqrx` plus a device reboot, and have not yet been runtime-verified on the physical OnePlus Ace 6T / DerpFest Android 17 target. Follow `docs/VECTOR_DEVICE_VALIDATION.md`; CI compilation is not proof of system-process injection.

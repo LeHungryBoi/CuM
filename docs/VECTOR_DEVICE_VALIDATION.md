@@ -1,6 +1,6 @@
-# Vector Device Validation
+# Vector + libxposed API 102 Device Validation
 
-This is the acceptance checklist for the CuM ↔ Vector integration. It is intentionally separate from ordinary Android unit tests: CI can compile CuM, but it cannot prove that Vector injected the module into the actual `system_server` and SystemUI processes on the target ROM.
+This is the acceptance checklist for CuM's modern libxposed API 102 module running inside the Vector framework. It is intentionally separate from ordinary Android unit tests: CI can compile CuM, but it cannot prove that Vector injected the module into the actual `system_server` and SystemUI processes on the target ROM.
 
 ## Target device
 
@@ -31,7 +31,7 @@ The script captures device properties, the installed CuM package details, and bo
 - [ ] Confirm Magisk/KernelSU and a working Zygisk implementation are enabled.
 - [ ] Confirm CuM is enabled as a module in Vector Manager. Installing the APK alone is not enough.
 - [ ] Grant these exact scopes:
-  - `android` (system_server)
+  - `system` (special virtual package name for system_server)
   - `com.android.systemui`
   - `com.aistudio.cumlauncher.vkmqrx` (CuM's own process)
 - [ ] Fully reboot after changing framework version or scopes.
@@ -45,9 +45,9 @@ The Gesture Lab status card must be read as six independent gates:
 
 | Gate | Expected result | What a failure means |
 |---|---|---|
-| XposedService binder | Bound; framework name/version displayed; API 102; all three scopes present | The module app is not communicating with Vector's service. Check module enablement, separate Manager/daemon compatibility, and service logs first. |
+| libxposed service binder | Bound; framework name/version displayed; API 102; all three scopes present | The module app is not communicating with the framework service. Check module enablement, separate Manager/daemon compatibility, and service logs first. |
 | CuM self-hook | Active in CuM's own process | CuM's app scope or module entry/loading is wrong. This does not test system_server. |
-| system_server probe | Active | The module did not answer the custom permission probe in `android`. Check the `android` scope, reboot, module-load callback, and hook-install logs. |
+| system_server probe | Active | The module did not answer the custom permission probe in `system`. Check the special `system` scope, reboot, module-load callback, and hook-install logs. |
 | system_server RemotePreferences | Settings loaded and listener active | The XposedService binder may exist while the remote preference store is still unavailable. Check the service logs; CuM retries synchronization and keeps interception disarmed until it succeeds. |
 | PointerEventDispatcher | Active | The module reached system_server but did not find/install the input hook on this Android/ROM build. This is a target-class/signature issue, not a service-binder issue. |
 | SystemUI heartbeat | Reports the actual `EdgeBackGestureHandler` hook result and whether SystemUI's own RemotePreferences are ready | SystemUI's class or method signatures may differ on this ROM, or that process may not have synchronized settings yet. A service bind or system_server probe cannot stand in for this result. |

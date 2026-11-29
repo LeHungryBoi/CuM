@@ -234,7 +234,7 @@ class VectorBridgeClient(private val context: Context) {
                 svc == null && selfHooked -> append("CuM is injected in its own process, but the Vector service binder is unavailable.")
                 svc == null -> append("No XposedService binder. Confirm CuM is enabled as a module in Vector and relaunch after reboot.")
                 apiVersion < 102 -> append("Framework API $apiVersion detected; this build requires libxposed API 102 (Vector 2.2+).")
-                !scopes.contains("android") -> append("Vector service is bound, but the 'android' (system_server) scope is missing.")
+                !scopes.contains("system") -> append("Vector service is bound, but the 'system' (system_server) scope is missing.")
                 !systemServerOk -> append("Service is bound, but the system_server verification hook did not answer. Inspect Vector module-load logs and reboot after changing scopes.")
                 !inputHookOk -> append("system_server answered, but PointerEventDispatcher was not hooked on this ROM. Inspect CuM-Vector hook-install logs.")
                 !remotePrefsOk -> append("system_server hooks are installed, but RemotePreferences has not synchronized yet. Check the module's service logs.")
@@ -278,7 +278,7 @@ class VectorBridgeClient(private val context: Context) {
         } else {
             Result.failure(
                 IllegalStateException(
-                    "FAILED: system_server hook did not intercept ${action.label}. Enable CuM for 'android' + 'com.android.systemui' in Vector and reboot."
+                    "FAILED: system_server hook did not intercept ${action.label}. Enable CuM for 'system' + 'com.android.systemui' in Vector and reboot."
                 )
             )
         }
@@ -290,10 +290,10 @@ class VectorBridgeClient(private val context: Context) {
             onResult("Vector / XposedService is not bound. Enable CuM inside Vector / LSPosed Manager first.")
             return
         }
-        val needed = listOf("android", "com.android.systemui", VectorBridgeContract.APP_PACKAGE)
+        val needed = listOf("system", "com.android.systemui", VectorBridgeContract.APP_PACKAGE)
             .filterNot { svc.scope.contains(it) }
         if (needed.isEmpty()) {
-            onResult("All required scopes (android, com.android.systemui) are already granted.")
+            onResult("All required scopes (system, com.android.systemui) are already granted.")
             return
         }
         runCatching {

@@ -7,7 +7,7 @@ CuM is an Android launcher and multi-page workspace application built with Kotli
 - **Multi-Page Workspace & App Drawer**: `HorizontalPager` home pages, customizable grid columns, floating glass dock, page manager (add/rename/remove pages), and searchable launcher drawer powered by real `PackageManager` app queries (`CATEGORY_HOME` + `CATEGORY_LAUNCHER`).
 - **Integrated Paged-Wallpaper Studio**: Real-time parallax, crossfade, and depth-zoom wallpaper rendering driven directly by the workspace's continuous page scroll position. Supports curated built-in artwork or user-selected photos via the zero-permission Android Photo Picker, with per-page zoom, pan, parallax, and contrast scrim controls.
 - **Vertical Recent Tasks Deck**: Vertically scrolling task-card stack for CuM-launched sessions with pin/lock protection, horizontal swipe-to-dismiss, and tap-to-resume.
-- **Vector / LibXposed Gesture Bridge & Lab**: Includes a `libxposed` API 102 module targeting `android` (`system_server`) and `com.android.systemui` (`EdgeBackGestureHandler` + `PointerEventDispatcher` + `pilferPointers` suppression), synchronous activation probes, one-tap privileged action verification (`Test Back` / `Test Home` / `Test Recents`), live `RemotePreferences` edge tuning, and an in-app gesture sandbox.
+- **Vector + libxposed API 102 Gesture Bridge & Lab**: CuM uses the modern `io.github.libxposed.api` module API and the companion `io.github.libxposed.service` bridge. Vector is the framework host; CuM targets its special `system` scope (system_server) and `com.android.systemui`, with activation probes, privileged action tests, live `RemotePreferences` tuning, and an in-app gesture sandbox.
 - **Isolated & Unified Backup**: Export or import Launcher workspace JSON, Paged-Wallpaper JSON, or a unified CuM bundle via Android Storage Access Framework.
 
 ## Documentation
@@ -27,7 +27,7 @@ gradle :app:assembleDebug
 
 ## Reference sources
 
-EdgeX and XGesture remain read-only research Git submodules under `references/`. The Vector framework and libxposed documentation index is maintained at [`references/Vector/README.md`](references/Vector/README.md); it is a tracked document, not a clone of Vector's large native source tree.
+Pinned source repositories for libxposed API 102, libxposed service, the official example module, Vector, XGesture, and EdgeX are under `references/`. Start at [`references/README.md`](references/README.md). Vector is the host framework; libxposed is the module API.
 
 Initialize the two Git submodules with:
 

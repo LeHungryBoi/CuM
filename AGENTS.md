@@ -49,23 +49,49 @@ These documents have different responsibilities:
 
 The repositories under `references/` are Git submodules used as read-only research material, not runtime dependencies.
 
-- Before investigating them, run `bash scripts/bootstrap-references.sh` if either submodule is missing or uninitialized.
-- Do not add the reference repositories to the Gradle build or treat them as application dependencies.
-- Do not edit files inside a reference submodule during normal CuM work.
-- Do not run `git submodule update --remote` automatically. Submodule commits are intentionally pinned by the main repository.
-- Only update a submodule pointer when the task explicitly includes reviewing/updating that upstream reference. Inspect the resulting commit and update `docs/PROJECT_DESIGN.md` if the reference's role, license, or compatibility assumptions change.
-- Cite the exact upstream repository and source file/path when using a reference to justify an implementation.
-- `references/Vector/README.md` is a tracked documentation index, not a submodule. Keep it aligned with the Vector release, libxposed API/service versions, and the current module metadata.
-- Check the upstream license and notices before copying, adapting, linking, or distributing its code. Current references include GPL-3.0 and AGPL-3.0 projects; do not assume their code can be copied without license consequences.
+- Read `references/README.md` before any libxposed/Vector/Xposed implementation task. It is the source map and tells you which repository and files own the behavior.
+- Run `bash scripts/bootstrap-references.sh` when a reference submodule is missing or uninitialized. It initializes CuM's direct references only; do not recursively initialize Vector's nested native dependencies.
+- Do not add reference repositories to the Gradle build or treat them as runtime dependencies.
+- Keep upstream submodules read-only. Adapt or copy reusable implementations into CuM's own source tree; never edit the reference checkout itself.
+- Do not run `git submodule update --remote` automatically. Pins are deliberate and reproducible.
+- Cite the upstream repository, pinned commit, and exact source file/path when using a reference.
+- `references/README.md` is the source-code map. `references/Vector/README.md` describes the framework host; it is not a module API specification.
+- The user explicitly authorizes direct reuse of open-source source code in CuM. Do not invent a replacement when a pinned example already implements the requested behavior.
 - Never introduce QuickSwitch as a dependency or required integration path. It is a rejected/unmaintained approach for this project.
 
-For local clones, prefer:
+For local clones, use a normal clone and initialize CuM's direct references:
 
 ```bash
-git clone --recurse-submodules https://github.com/LeHungryBoi/CuM.git
+git clone https://github.com/LeHungryBoi/CuM.git
+cd CuM
+bash scripts/bootstrap-references.sh
 ```
 
-For an existing clone, run the bootstrap script above. GitHub Actions checkout steps that need reference source must enable recursive submodules (for example, `submodules: recursive`) or run the bootstrap script explicitly.
+Do not use recursive submodule checkout: it would also fetch Vector's unrelated nested native dependencies. CI should check out the root repository normally and run the same bootstrap script.
+
+## Mandatory reference-first workflow for framework and hook work
+
+For every task involving libxposed, Vector, LSPosed, Xposed hooks, system_server, SystemUI, input interception, module/service communication, or module packaging:
+
+1. Read `references/README.md` first and identify which source repository owns the behavior being changed.
+2. Read the actual implementation from the pinned reference checkout. Do not stop at a README summary or a similarly named class.
+3. For module lifecycle, hooks, priorities, exceptions, invokers, API-version changes, and hot reload, use `references/libxposed-api/` and its Javadoc. Do not infer module API behavior from Vector framework internals.
+4. For XposedService, dynamic scope requests, RemotePreferences, RemoteFiles, framework identity/capabilities, and Direct Boot, use `references/libxposed-service/` and its Javadoc.
+5. For a known-good module layout, ProGuard rules, entry registration, metadata, and Java/Kotlin API usage, inspect `references/libxposed-example/`.
+6. For host-framework integration and exact dependency commits, inspect `references/Vector/framework/README.md` and `references/Vector/framework/.gitmodules`. Vector is the framework host, not a separate module-development API.
+7. For advanced API-102 system input interception examples, inspect the full relevant XGesture call path. EdgeX is legacy-API reference material and may only be used to understand Android hook targets/algorithms, not as an API implementation template.
+8. Only diverge from a working reference when a concrete CuM requirement, API contract, or target-ROM behavior requires it. State the evidence and smallest necessary adaptation.
+9. Add focused tests, run the relevant build, inspect the final diff, and update `ARCHITECTURE.md` and the relevant design/reference documents.
+
+Repository size is not a reason to skip inspection. Use repository tree/search to locate the whole call path, then read the implementation and its dependencies before coding.
+
+## API naming and compatibility rules
+
+- CuM targets the modern **libxposed API 102** (`io.github.libxposed.api`) and its companion **libxposed service API** (`io.github.libxposed.service`).
+- **Vector is the framework host/runtime.** Never call the module API "Vector API" or "Vector module API", and do not invent Vector-specific module-development documentation.
+- Do not use `de.robv.android.xposed`, `XposedBridge`, `XposedHelpers`, legacy entry files, or legacy hook interfaces in CuM's API-102 module.
+- For system_server scope, use the special virtual package name `system` in `META-INF/xposed/scope.list` and `XposedService.requestScope()`. The regular `android` package scope is not the system_server scope.
+- Keep `minApiVersion=102` and `targetApiVersion=102`. Do not set `autoHotReload=true` until CuM implements and tests `onHotReloading()`, `onHotReloaded()`, and old-hook cleanup.
 
 ## Android engineering
 
@@ -97,7 +123,7 @@ For an existing clone, run the bootstrap script above. GitHub Actions checkout s
 2. Run the most relevant unit tests and build tasks available.
 3. Update `ARCHITECTURE.md` to match the implementation and `docs/PROJECT_DESIGN.md` to match any confirmed design decision or changed direction.
 4. Check that submodule pointers, `.gitmodules`, bootstrap instructions, and reference documentation agree.
-5. For Vector changes, keep `libxposed` API/service dependency versions and `META-INF/xposed/module.prop` aligned; consult `references/Vector/README.md` and `docs/VECTOR_DEVICE_VALIDATION.md`.
+5. For libxposed/Vector changes, use `references/README.md`; keep the libxposed API/service dependencies and `META-INF/xposed/module.prop` aligned. Use the special `system` scope for system_server, not the regular `android` package scope. Consult `docs/VECTOR_DEVICE_VALIDATION.md` before claiming device verification.
 6. Never claim system_server or SystemUI hooks are device-verified unless the exact target device/ROM passed the on-device checklist.
 7. Report exact verification results and remaining limitations.
 

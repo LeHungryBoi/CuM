@@ -265,7 +265,7 @@ fun GestureLabScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Vector / LSPosed API Check",
+                        text = "Vector + libxposed API Check",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )

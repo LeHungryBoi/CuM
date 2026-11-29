@@ -6,7 +6,7 @@
 
 CuM (Control ur MultiVerse) is an Android launcher and system-interaction project exploring a more controllable home-screen experience: a multi-page workspace with integrated wallpaper rendering, custom app transitions, gesture-driven navigation, and a user-defined Recent Tasks experience.
 
-The repository now includes a Jetpack Compose Android application (`:app`) implementing the multi-page workspace, integrated continuous paged-wallpaper renderer, in-process gesture/transition event bus, vertical recent-tasks session deck, isolated backup/restore flows, and an initial Vector (`libxposed` API 102) module prototype (`CumXposedModule`) targeting `android` (`system_server`) and `com.android.systemui` with synchronous verification probes. On-device ROM validation for input suppression, custom gesture routing, and privileged OS task-surface integration remains open.
+The repository now includes a Jetpack Compose Android application (`:app`) implementing the multi-page workspace, integrated continuous paged-wallpaper renderer, in-process gesture/transition event bus, vertical recent-tasks session deck, isolated backup/restore flows, and a Vector-hosted modern libxposed API 102 module (`CumXposedModule`) targeting the special `system` scope (system_server) and `com.android.systemui` with synchronous verification probes. On-device ROM validation for input suppression, custom gesture routing, and privileged OS task-surface integration remains open.
 
 ### Decision labels
 
@@ -24,7 +24,7 @@ The repository now includes a Jetpack Compose Android application (`:app`) imple
 | LOCKED | **Do not depend on QuickSwitch.** It is no longer a viable maintained integration path, and its manager app is not open source. | Do not make QuickSwitch a dependency, setup requirement, or assumed Recents provider. |
 | LOCKED | Keep EdgeX and XGesture as external source references using Git submodules under `references/`. | Pin upstream commits; initialize references during agent setup; treat them as read-only. |
 | LOCKED | Maintain this central design document. | Agents must update it when a feature's final form or a project decision is explicitly confirmed. |
-| DIRECTION | Use Vector 2.2+ with the modern libxposed API 102 as CuM's current integration baseline. | Keep the module API, service API, and `module.prop` version aligned; do not mix legacy `de.robv.android.xposed` calls into the modern module. Physical verification on the target ROM is still required. |
+| LOCKED | CuM targets the modern **libxposed API 102** and its companion libxposed service API. Vector is the framework host/runtime, not a separate module-development API. | Use `io.github.libxposed.api.XposedModule`, `io.github.libxposed.service`, `minApiVersion=102`, and `targetApiVersion=102`. Do not use legacy `de.robv.android.xposed` APIs. Use the special `system` scope for system_server. Physical verification on the target ROM is still required. |
 | DIRECTION | Prefer root/LSPosed-level input interception research over ROM-specific SystemUI patches. | Study system input hooks and a small system bridge; validate on the target ROM before committing to the design. |
 | DIRECTION | Keep Paged-Wallpaper's settings and data separate from Launcher settings and data. | Treat it as an isolated feature/module with its own persistence and backup boundary. |
 | DIRECTION | The Launcher should own workspace page position and wallpaper rendering if the integrated design is adopted. | Prefer rendering from actual workspace state over guessing static-wallpaper crop/scroll behavior or relying on a separate Live Wallpaper surface. |
@@ -104,7 +104,7 @@ The first is normal application UI work. The second may require privileged/hidde
 
 ## 4. Reference repositories
 
-These are pinned, read-only research sources. They are not Gradle dependencies, runtime components, or instructions to copy their implementation wholesale.
+These are pinned source references, not Gradle dependencies or runtime components. Read and reuse their source directly when it already implements the requested behavior; adapt only CuM's integration boundary.
 
 ### 4.1 EdgeX
 
@@ -128,46 +128,64 @@ Study EdgeX first when investigating system-process hook entry points, input int
 
 Study XGesture for application-side gesture processing, overlay lifecycle, panel interaction, and UI organization. Do not assume its task-switcher feature is a full replacement for system Recents.
 
-### 4.3 Vector and libxposed framework documentation
+### 4.3 libxposed API, service, and official example
 
-- Official framework: https://github.com/JingMatrix/Vector
-- Local reference index: `references/Vector/README.md` (tracked documentation, not a source submodule)
-- Official module API: https://github.com/JingMatrix/libxposed-api
-- Official service API: https://github.com/JingMatrix/libxposed-service
-- Modern API guide: https://github.com/LSPosed/LSPosed/wiki/Develop-Xposed-Modules-Using-Modern-Xposed-API
-- API reference: https://libxposed.github.io/api/
-- Service reference: https://libxposed.github.io/service/
+- Official module API repository: https://github.com/libxposed/api
+- Local source: `references/libxposed-api/`
+- Pinned commit: `39cac0845771547c9c67a3e3ce255af110a54a0e` (the same API gitlink used by the pinned Vector framework source)
+- Public API reference: https://libxposed.github.io/api/
+- Primary source files: `XposedModule.java`, `XposedModuleInterface.java`, `XposedInterface.java`, and `package-info.java`
 
-Vector 2.2 introduced libxposed API 102. CuM currently targets API 102 and requires Vector 2.2 or newer. API 102 changes legacy API compatibility and adds hot reload; CuM must not advertise `autoHotReload` until its hot-reload callbacks and hook reinstallation are implemented. The libxposed service is Direct-Boot aware, so CuM's Application initialization and service callbacks must not access credential-protected data before first unlock.
+CuM uses the modern libxposed module API, not a Vector-specific API. API 102 adds hot reload and atomic hook replacement; it also forbids modules targeting API 102 or higher from calling legacy `de.robv.android.xposed` APIs. Do not set `autoHotReload=true` until CuM implements and tests both hot-reload callbacks and safely releases/replaces old hook handles.
 
-Vector's own README describes its API and service source as separate submodules and recommends matching those upstream commits when building the framework itself. CuM keeps a focused documentation index rather than cloning the full Vector source tree and its native dependencies.
+### 4.4 libxposed service API
 
-Use `docs/VECTOR_DEVICE_VALIDATION.md` to verify the app, `system_server`, and SystemUI processes separately. A binder connection is not proof that either system process installed its hooks.
+- Official service repository: https://github.com/libxposed/service
+- Local source: `references/libxposed-service/`
+- Pinned commit: `3318940876192e29cf6ab07637e899e22a87ebf0` (the service gitlink used by the pinned Vector framework source)
+- Public service Javadoc: https://libxposed.github.io/service/
+- Primary source files: `XposedService.java`, `XposedServiceHelper.java`, `RemotePreferences.java`, and `XposedProvider.java`
+
+The service API handles app-to-framework communication: service binding, dynamic scope requests, framework identity/capabilities, RemotePreferences, remote files, and API-102 hot-reload requests. Its provider is Direct-Boot aware; keep app initialization safe before first unlock.
+
+### 4.5 Official API-102 example module
+
+- Official example: https://github.com/libxposed/example
+- Local source: `references/libxposed-example/`
+- Pinned commit: `b94ee7e5f53d7039d38446b61605d6fa2a393c8f`
+- Inspect `ModuleMainKt.kt`, `ModuleMain.java`, `META-INF/xposed/module.prop`, `java_init.list`, `scope.list`, `proguard-rules.pro`, and `gradle/libs.versions.toml`.
+
+Use this as the standard module skeleton and API-102 coding example. It demonstrates lifecycle callbacks, interceptor chains, invokers, service APIs, metadata, ProGuard rules, and API-102 hot-reload lifecycle.
+
+### 4.6 Vector framework host
+
+- Official framework repository: https://github.com/JingMatrix/Vector
+- Local source: `references/Vector/framework/`
+- Pinned framework commit: `6f6b976e3315c158d501f743c3c609e80cae7ec8`
+- Framework notes: `references/Vector/README.md`
+
+Vector is the framework host/runtime. Its root `.gitmodules` contains separate gitlinks for the libxposed module API and service API; at the pinned Vector commit those are exactly the API and service commits listed above. Use Vector source/releases to verify host compatibility and framework behavior, not as a substitute for the libxposed API contract. CuM intentionally does not initialize Vector's nested native dependencies.
 
 
 
-### 4.4 Reference-source rules
+### 4.7 Reference-source rules
 
-- Keep both repositories as separate Git submodules. Do not vendor their files into CuM.
-- Do not edit files inside a submodule as part of ordinary CuM work.
-- Do not run `git submodule update --remote` automatically. Update a pin only when intentionally reviewing an upstream change.
-- When citing a reference in code or a design discussion, identify the repository and exact source file/path or commit where practical.
-- Before copying, adapting, linking, or distributing upstream code, inspect its current license and relevant notices. EdgeX is GPL-3.0; XGesture is AGPL-3.0. Assess the obligations for the actual way code will be reused and distributed.
-- A submodule pin is a reproducibility mechanism, not a declaration that the upstream project is compatible with CuM.
+- Keep reference repositories pinned as Git submodules; they are source material, not Gradle dependencies.
+- Initialize only CuM's direct reference submodules with `bash scripts/bootstrap-references.sh`. Do not recursively fetch Vector's nested native dependencies.
+- Do not edit files inside a reference submodule. Adapt reusable code in CuM's own source tree.
+- Do not run `git submodule update --remote` automatically. Review and update pins deliberately.
+- When citing a reference, identify the repository, pinned commit, and exact source file/path.
+- A pin provides reproducibility; it does not prove runtime compatibility with the target ROM.
 
 Initialize the references after cloning:
 
 ```bash
-git clone --recurse-submodules https://github.com/LeHungryBoi/CuM.git
-```
-
-Or, for an existing clone:
-
-```bash
+git clone https://github.com/LeHungryBoi/CuM.git
+cd CuM
 bash scripts/bootstrap-references.sh
 ```
 
-A normal `git clone` does not initialize submodules unless `--recurse-submodules` is supplied. CI/agent checkout steps must explicitly enable recursive submodules or run the bootstrap script.
+Do not use recursive checkout: it would also fetch Vector's unrelated nested native dependencies. CI/agent checkout should clone the root repository normally and run the same bootstrap script.
 
 ## 5. Initial validation target
 
@@ -188,7 +206,7 @@ Record the exact ROM build, Android build, root provider, Vector framework and M
 
 ## 7. Milestones
 
-1. **Reference environment:** initialize the pinned EdgeX/XGesture submodules, review the maintained Vector/libxposed reference index, and document the exact source locations relevant to input hooks, service binding, and overlays.
+1. **Reference environment:** initialize the pinned libxposed API/service/example, Vector, XGesture, and EdgeX sources; inspect the Javadocs and record exact source locations relevant to lifecycle, hooks, service binding, scopes, and input interception.
 2. **Launcher evaluation:** compare candidate launchers against the criteria in section 3.1; do not fork until a baseline is selected.
 3. **System-hook proof of concept:** log a narrowly scoped gesture/input event on the target ROM; prove cancellation/dispatch behavior and recovery before showing custom UI.
 4. **IPC proof of concept:** pass lifecycle events from the system-side component to a minimal CuM process receiver, including cancellation and process restart.
