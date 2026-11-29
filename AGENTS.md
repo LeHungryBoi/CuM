@@ -8,11 +8,34 @@ Instructions for coding agents working in this repository.
 - Inspect the existing implementation before changing it. Prefer targeted changes over broad rewrites.
 - State what changed, why, tests run, and any unresolved issue.
 
+## Source of truth: design and architecture
+
+Read `docs/PROJECT_DESIGN.md` before making product-level or system-architecture decisions.
+
+These documents have different responsibilities:
+
+- `docs/PROJECT_DESIGN.md` is the central source of truth for intended product behavior, confirmed design decisions, current direction, constraints, and open questions.
+- `ARCHITECTURE.md` describes what is actually implemented in this repository: current modules, responsibilities, data/control flow, and runtime behavior.
+- `README.md` provides project orientation and setup instructions. Link to the design document instead of duplicating it.
+
+### Mandatory project-design maintenance
+
+- Keep `docs/PROJECT_DESIGN.md` up to date throughout the project.
+- When the user confirms a feature's final form or explicitly chooses a design, update the relevant section of `docs/PROJECT_DESIGN.md` in the same change/PR. Record the accepted behavior, important constraints, and any relevant interface or module boundary.
+- Use the document's decision labels: `LOCKED`, `DIRECTION`, `OPEN`, `DEFERRED`, and `REJECTED`.
+- Do not promote an agent suggestion, prototype, guess, or unverified technical assumption to `LOCKED` without explicit user confirmation.
+- When a decision changes, update the existing section and remove stale contradictory guidance. Do not append a dated changelog.
+- Keep unresolved details under `OPEN` or `DIRECTION`; do not silently fill gaps with assumptions.
+- At the end of every completed feature task, check whether the task changed the intended product behavior or a design decision. Update the central design document when it did.
+- If implementation changes but the product design does not, update `ARCHITECTURE.md` and relevant technical docs without falsely changing the design decision.
+- If the user changes an accepted product decision, update the design document even when the current implementation has not caught up yet. Make that implementation gap explicit.
+
 ## Code organization
 
 - Prefer cohesive, single-responsibility modules with clear boundaries and minimal coupling.
 - Keep functions small and focused. Extract helpers when logic starts mixing responsibilities.
 - Separate UI, domain logic, persistence, platform integration, and background work.
+- Keep Paged-Wallpaper configuration, assets, and backup/restore data isolated from generic Launcher settings and persistence.
 - Avoid unnecessary frameworks, dependencies, abstractions, and configuration.
 - Keep file names and APIs descriptive; avoid generic dumping-ground files.
 
@@ -22,16 +45,35 @@ Instructions for coding agents working in this repository.
 - Treat 1,000 lines as a soft ceiling, except generated code and fixtures.
 - Split files by responsibility before they become difficult to review.
 
-## Architecture documentation
+## External reference repositories
 
-- Keep `ARCHITECTURE.md` current at the end of every completed task.
-- Describe the current system, module responsibilities, data flow, and important decisions.
-- Do not turn it into a changelog, dated history, or list of past edits. Update existing sections in place.
-- Keep stable contracts, state models, and platform behavior notes in `docs/` when that helps contributors work without reading every implementation file.
+The repositories under `references/` are Git submodules used as read-only research material, not runtime dependencies.
+
+- Before investigating them, run `bash scripts/bootstrap-references.sh` if either submodule is missing or uninitialized.
+- Do not add the reference repositories to the Gradle build or treat them as application dependencies.
+- Do not edit files inside a reference submodule during normal CuM work.
+- Do not run `git submodule update --remote` automatically. Submodule commits are intentionally pinned by the main repository.
+- Only update a submodule pointer when the task explicitly includes reviewing/updating that upstream reference. Inspect the resulting commit and update `docs/PROJECT_DESIGN.md` if the reference's role, license, or compatibility assumptions change.
+- Cite the exact upstream repository and source file/path when using a reference to justify an implementation.
+- Check the upstream license and notices before copying, adapting, linking, or distributing its code. Current references include GPL-3.0 and AGPL-3.0 projects; do not assume their code can be copied without license consequences.
+- Never introduce QuickSwitch as a dependency or required integration path. It is a rejected/unmaintained approach for this project.
+
+For local clones, prefer:
+
+```bash
+git clone --recurse-submodules https://github.com/LeHungryBoi/CuM.git
+```
+
+For an existing clone, run the bootstrap script above. GitHub Actions checkout steps that need reference source must enable recursive submodules (for example, `submodules: recursive`) or run the bootstrap script explicitly.
 
 ## Android engineering
 
 - Respect Android lifecycle, background execution limits, permissions, and API-level differences.
+- Treat root, Shizuku, Accessibility, LSPosed/Xposed, hidden APIs, and privileged permissions as separate integration mechanisms. Do not conflate their capabilities.
+- Do not assume root alone grants a supported way to control real task surfaces, system navigation, or the Recents provider.
+- Do not assume an ordinary application overlay is equivalent to a system UI or Recents surface.
+- Prefer narrow system-side hooks and keep product behavior/UI in CuM's own process where practical.
+- Design IPC around event frequency and lifecycle. Do not stream frame-rate gesture progress through ordinary broadcasts.
 - Request special app access through the appropriate Android Settings intent and explain why it is needed before opening Settings.
 - Never assume a permission was granted just because a Settings screen was opened. Re-check it when the app resumes.
 - Persist the minimum state needed to recover after process death and device reboot.
@@ -44,13 +86,15 @@ Instructions for coding agents working in this repository.
 - Never commit passwords, API tokens, private signing keys, keystores, or machine-specific files.
 - Do not print secrets in logs or summaries.
 - Keep release signing stable across versions. Read `docs/RELEASE_SIGNING.md`.
+- Preserve upstream copyright notices and license files when code reuse is approved.
 
 ## Before finishing
 
 1. Review the diff for unrelated or generated changes.
 2. Run the most relevant unit tests and build tasks available.
-3. Update `ARCHITECTURE.md` and related docs to match the resulting code.
-4. Report exact verification results and remaining limitations.
+3. Update `ARCHITECTURE.md` to match the implementation and `docs/PROJECT_DESIGN.md` to match any confirmed design decision or changed direction.
+4. Check that submodule pointers, `.gitmodules`, bootstrap instructions, and reference documentation agree.
+5. Report exact verification results and remaining limitations.
 
 ## Branches and rolling GitHub Releases
 
