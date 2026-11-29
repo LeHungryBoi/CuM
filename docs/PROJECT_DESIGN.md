@@ -6,7 +6,7 @@
 
 CuM (Control ur MultiVerse) is an Android launcher and system-interaction project exploring a more controllable home-screen experience: a multi-page workspace with integrated wallpaper rendering, custom app transitions, gesture-driven navigation, and a user-defined Recent Tasks experience.
 
-The project is at the design and feasibility stage. This document intentionally distinguishes decisions from ideas that still need experiments. The repository currently contains project guidance and reference sources, not a finished Launcher or Android application.
+The repository now includes a Jetpack Compose Android application (`:app`) implementing the multi-page workspace, integrated continuous paged-wallpaper renderer, in-process gesture/transition event bus, vertical recent-tasks session deck, isolated backup/restore flows, and an initial Vector (`libxposed` API 101) module prototype (`CumXposedModule`) targeting `android` (`system_server`) and `com.android.systemui` with synchronous verification probes. On-device ROM validation for input suppression, custom gesture routing, and privileged OS task-surface integration remains open.
 
 ### Decision labels
 

@@ -1,71 +1,103 @@
 # Architecture
 
-> Describe what is actually present in this repository, not the complete future product design and not a changelog. See `docs/PROJECT_DESIGN.md` for intended product behavior and accepted design decisions.
+> Describes what is actually present in this repository. See `docs/PROJECT_DESIGN.md` for intended product behavior, confirmed design decisions, and open feasibility questions.
 
 ## Overview
 
-CuM is currently at the design and feasibility stage. This repository contains project documentation, agent instructions, release/build guidance, a reference-submodule setup, and two pinned external source repositories. It does not yet contain an Android application module, Launcher shell, system hook module, or runtime behavior.
+CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (`:app`) built with Kotlin, Jetpack Compose, Material 3, `libxposed` API `101.0.0`, and Gradle Kotlin DSL (`AGP 9.1.1`, `compileSdk = 36`, `minSdk = 26`). It implements the in-process MultiVerse Launcher workspace, integrated continuous Paged-Wallpaper renderer, versioned gesture/transition event bus, custom Vertical Recent Tasks deck, isolated backup/restore flows, and a Vector/LSPosed system-gesture module (`android` + `com.android.systemui`).
 
 ## Repository map
 
 ```text
 .
-├── .github/workflows/
-│   └── android-build.yml.example
+├── app/
+│   ├── build.gradle.kts
+│   ├── proguard-rules.pro
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml
+│       │   ├── resources/META-INF/xposed/
+│       │   │   ├── java_init.list      # com.example.xposed.CumXposedModule
+│       │   │   ├── module.prop         # minApiVersion=101, targetApiVersion=101
+│       │   │   └── scope.list          # android, com.android.systemui, app package
+│       │   ├── java/com/example/
+│       │   │   ├── CumApplication.kt
+│       │   │   ├── MainActivity.kt
+│       │   │   ├── core/
+│       │   │   │   ├── apps/InstalledAppsRepository.kt
+│       │   │   │   ├── backup/CumBackupManager.kt
+│       │   │   │   ├── bridge/
+│       │   │   │   │   ├── VectorBridgeClient.kt
+│       │   │   │   │   ├── VectorBridgeContract.kt
+│       │   │   │   │   └── VectorSelfHookProbe.kt
+│       │   │   │   ├── events/
+│       │   │   │   │   ├── CumEventContract.kt
+│       │   │   │   │   └── GestureLabRepository.kt
+│       │   │   │   ├── launcher/
+│       │   │   │   │   ├── LauncherModels.kt
+│       │   │   │   │   └── LauncherWorkspaceRepository.kt
+│       │   │   │   ├── recents/RecentTasksRepository.kt
+│       │   │   │   └── wallpaper/
+│       │   │   │       ├── PagedWallpaperModels.kt
+│       │   │   │       └── PagedWallpaperRepository.kt
+│       │   │   ├── xposed/
+│       │   │   │   └── CumXposedModule.kt
+│       │   │   └── ui/
+│       │   │       ├── CumNavGraph.kt
+│       │   │       ├── CumViewModel.kt
+│       │   │       ├── components/AppIconView.kt
+│       │   │       ├── lab/GestureLabScreen.kt
+│       │   │       ├── recents/VerticalRecentsScreen.kt
+│       │   │       ├── settings/SettingsScreen.kt
+│       │   │       ├── theme/{Color,Theme,Type}.kt
+│       │   │       ├── wallpaper/{PagedWallpaperCanvas,WallpaperStudioScreen}.kt
+│       │   │       └── workspace/WorkspaceScreen.kt
+│       │   └── res/
+│       │       ├── drawable/           # Launcher foreground/background + built-in page wallpapers
+│       │       ├── font/               # Space Grotesk, Plus Jakarta Sans, JetBrains Mono
+│       │       ├── mipmap-*/           # Adaptive and legacy launcher icons
+│       │       └── values/             # strings.xml, themes.xml
+│       └── test/java/com/example/
+│           └── CumCoreModelsTest.kt
 ├── docs/
-│   ├── PROJECT_DESIGN.md       # Central product and technical design
-│   ├── PROJECT_SETUP.md        # Android project setup guidance
-│   ├── RELEASE_SIGNING.md      # Release keystore and signing guidance
-│   └── RELEASE_WORKFLOW.md    # Branch, rolling release, and versioning contract
-├── references/
-│   ├── EdgeX/                  # Pinned Git submodule; read-only source reference
-│   └── XGesture/               # Pinned Git submodule; read-only source reference
-├── scripts/
-│   └── bootstrap-references.sh # Initializes the reference submodules
-├── .gitmodules                 # Submodule URLs and checkout configuration
-├── AGENTS.md                   # Coding-agent rules and documentation policy
-├── ARCHITECTURE.md             # Current repository structure and behavior
-└── README.md                   # Project entry point
+│   ├── PROJECT_DESIGN.md
+│   ├── PROJECT_SETUP.md
+│   ├── RELEASE_SIGNING.md
+│   └── RELEASE_WORKFLOW.md
+├── gradle/libs.versions.toml
+├── build.gradle.kts
+├── settings.gradle.kts
+├── gradle.properties
+├── metadata.json
+├── scripts/bootstrap-references.sh
+├── .github/workflows/android-build.yml.example
+├── .gitmodules
+├── AGENTS.md
+├── ARCHITECTURE.md
+└── README.md
 ```
 
-The contents of `references/EdgeX/` and `references/XGesture/` are owned by their upstream repositories. The CuM repository records pinned commit references; it does not vendor or compile those projects.
+## Implemented components
 
-## Current components
+- **`CumApplication`, `MainActivity`, & `CumNavGraph`**: Initializes `VectorBridgeClient` and `CumEventBus`, declares `CATEGORY_LAUNCHER` / `CATEGORY_HOME` and `ACTION_OPEN_CUM_RECENTS`, registers the bridge `BroadcastReceiver` for system-hook telemetry and SystemUI heartbeats, and refreshes installed apps / Vector probe status on `onResume`.
+- **`core/bridge/*` (`VectorBridgeClient`, `VectorBridgeContract`, `VectorSelfHookProbe`)**: Binds to Vector/LSPosed via `XposedServiceHelper`, syncs `SystemHookSettings` to `system_server` and `SystemUI` via `RemotePreferences` (with local fallback), probes ART self-hook injection, pings `SystemUI` on demand, and invokes synchronous `PackageManager.checkPermission` tokens against `system_server` for status verification and one-tap privileged action tests (`Test Back`, `Test Home`, `Test Recents`).
+- **`xposed/CumXposedModule`**: Implements `io.github.libxposed.api.XposedModule` (API `101`):
+  - In `android` (`system_server`): hooks `PermissionManagerServiceImpl`/`PermissionManagerService`/`PackageManagerService.checkPermission` for verification probes and privileged `InputManager.injectInputEvent` / `ACTION_OPEN_CUM_RECENTS` execution, hooks `PointerEventDispatcher.onInputEvent` for global left/right/bottom zone gesture recognition, and conditionally suppresses `InputMonitor`/`InputManagerService.pilferPointers()` while a CuM gesture zone is active.
+  - In `com.android.systemui`: hooks `EdgeBackGestureHandler` (`isWithinTouchRegion`, `isWithinInsets`, `onMotionEvent`, `onInputEvent`) to suppress native edge-back gestures when enabled, and registers an exported receiver to reply to `ACTION_PING_SYSTEMUI` with a live `ACTION_SYSTEMUI_HEARTBEAT`.
+  - In CuM's own package: hooks `VectorSelfHookProbe.isModuleHooked()` to verify module classloading/hooking in the app process.
+- **`InstalledAppsRepository`**: Queries launchable apps via `PackageManager` using a targeted `<queries>` manifest declaration (no `QUERY_ALL_PACKAGES`), caches app icons, dispatches launches with `ActivityOptions.makeClipRevealAnimation` when source bounds are available, and opens System Home App Settings.
+- **`LauncherWorkspaceRepository`**: Manages multi-page workspace layout, dock shortcuts, and launcher grid settings in `filesDir/launcher_workspace.json`. Seeds initial pages from installed device apps on first launch.
+- **`PagedWallpaperRepository` & `PagedWallpaperCanvas`**: Strictly separated from Launcher persistence (`filesDir/paged_wallpaper.json` and `filesDir/wallpapers/`). Renders per-page built-in or user-picked (`ActivityResultContracts.PickVisualMedia`) wallpapers directly behind the workspace `HorizontalPager`, driven by real `currentPage + currentPageOffsetFraction` scroll progress.
+- **`RecentTasksRepository` & `VerticalRecentsScreen`**: Tracks CuM-launched app sessions in `filesDir/recent_tasks.json` and presents them in a vertical card deck with lock/pin protection, horizontal swipe-to-dismiss, and tap-to-resume.
+- **`CumEventBus`, `GestureLabRepository`, & `GestureLabScreen`**: Combines Vector status verification cards, clickable privileged test actions (`Test Back`, `Test Home`, `Test Recents`), live `RemotePreferences` gesture/suppression toggles, in-app gesture sandbox, and live event stream logs.
+- **`CumBackupManager` & `SettingsScreen`**: Exports/imports Launcher-only JSON, Wallpaper-only JSON, or a unified CuM JSON bundle via Storage Access Framework (`CreateDocument` / `OpenDocument`), and displays `BuildConfig.VERSION_NAME` and `BuildConfig.VERSION_CODE`.
 
-- `AGENTS.md` defines repository-wide coding-agent conventions, central design-document maintenance, submodule rules, Android engineering practices, and release/versioning rules.
-- `docs/PROJECT_DESIGN.md` is the central source of truth for the intended CuM product, confirmed decisions, current direction, constraints, and open questions.
-- `docs/RELEASE_WORKFLOW.md` and `docs/RELEASE_SIGNING.md` describe the planned Android CI build and distribution contract.
-- `.gitmodules` registers EdgeX and XGesture as shallow, pinned Git submodules under `references/`.
-- `scripts/bootstrap-references.sh` synchronizes and initializes those submodules for local and cloud-agent clones.
-- `.github/workflows/android-build.yml.example` is a reusable Android CI workflow example. It is not yet an active app build workflow.
+## Persistence boundaries
 
-## Data and control flow
+- Launcher workspace state (`launcher_workspace.json`), Paged-Wallpaper state (`paged_wallpaper.json` + `wallpapers/`), recent task sessions (`recent_tasks.json`), Gesture Lab preferences (`cum_gesture_lab` DataStore), and Vector bridge settings (`RemotePreferences` / `cum_vector_bridge_local`) are stored independently.
+- Unified backup bundles compose separate `launcherWorkspace` and `pagedWallpaper` payloads rather than merging their schemas.
 
-There is no Android runtime or application data flow in the repository yet.
+## Current limitations
 
-At the repository/tooling level:
-
-1. A developer or agent clones CuM with `--recurse-submodules`, or runs `bash scripts/bootstrap-references.sh` after a normal clone.
-2. Git checks out the exact EdgeX and XGesture commits recorded by the CuM tree.
-3. Agents read the central design document before making product-level decisions and update it when a feature's final form is confirmed.
-4. The future Android implementation and CI workflow will be added after the Launcher and system-integration design is validated.
-
-## Persistence and lifecycle
-
-No application persistence or runtime lifecycle has been implemented yet.
-
-The intended design requires Paged-Wallpaper configuration, image assets, and backup/restore data to remain logically separate from generic Launcher settings. The exact storage format and module boundaries remain open; see `docs/PROJECT_DESIGN.md`.
-
-## Important current constraints
-
-- QuickSwitch is not a supported or planned integration dependency.
-- External reference repositories are read-only submodules, not Gradle dependencies.
-- A normal Git clone does not initialize submodules unless recursive submodule cloning is enabled. Cloud/CI environments must explicitly initialize them.
-- EdgeX is GPL-3.0 and XGesture is AGPL-3.0. Reusing code requires a separate license review; merely referencing their architecture does not authorize copying code.
-- No Launcher base, Android application module, system hook implementation, IPC contract, or custom Recents implementation has been selected or implemented yet.
-
-## Documentation boundaries
-
-- Keep this file aligned with the code and repository contents that currently exist.
-- Keep `docs/PROJECT_DESIGN.md` aligned with confirmed product behavior and current architectural decisions.
-- Do not copy future design proposals into this file as if they were already implemented.
+- `VerticalRecentsScreen` manages CuM-launched task sessions rather than Android's system-wide Quickstep task snapshots.
+- System-side hooks (`CumXposedModule`) require activation in Vector / LSPosed Manager with scopes `android`, `com.android.systemui`, and `com.aistudio.cumlauncher.vkmqrx` plus a device reboot, and have not yet been runtime-verified on physical Android 16/17 hardware or DerpFest OS (no emulator/ADB available in the cloud build environment).

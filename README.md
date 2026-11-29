@@ -1,46 +1,33 @@
 # CuM — Control ur MultiVerse
 
-CuM is an Android launcher and system-interaction project exploring a controllable multi-page workspace, integrated wallpaper rendering, gesture-driven navigation, app transitions, and a custom Recent Tasks experience.
+CuM is an Android launcher and multi-page workspace application built with Kotlin and Jetpack Compose. It pairs an integrated per-page wallpaper renderer with a multi-page home screen, searchable app drawer, vertical recent-tasks deck, gesture/transition telemetry lab, and separated backup/restore.
 
-The project is currently in its design and feasibility stage. The repository contains the central product design, coding-agent instructions, release guidance, and pinned upstream source references. It does not yet contain the Android application or Launcher implementation.
+## Implemented features
 
-## Start here
+- **Multi-Page Workspace & App Drawer**: `HorizontalPager` home pages, customizable grid columns, floating glass dock, page manager (add/rename/remove pages), and searchable launcher drawer powered by real `PackageManager` app queries (`CATEGORY_HOME` + `CATEGORY_LAUNCHER`).
+- **Integrated Paged-Wallpaper Studio**: Real-time parallax, crossfade, and depth-zoom wallpaper rendering driven directly by the workspace's continuous page scroll position. Supports curated built-in artwork or user-selected photos via the zero-permission Android Photo Picker, with per-page zoom, pan, parallax, and contrast scrim controls.
+- **Vertical Recent Tasks Deck**: Vertically scrolling task-card stack for CuM-launched sessions with pin/lock protection, horizontal swipe-to-dismiss, and tap-to-resume.
+- **Vector / LibXposed Gesture Bridge & Lab**: Includes a `libxposed` API 101 module targeting `android` (`system_server`) and `com.android.systemui` (`EdgeBackGestureHandler` + `PointerEventDispatcher` + `pilferPointers` suppression), synchronous activation probes, one-tap privileged action verification (`Test Back` / `Test Home` / `Test Recents`), live `RemotePreferences` edge tuning, and an in-app gesture sandbox.
+- **Isolated & Unified Backup**: Export or import Launcher workspace JSON, Paged-Wallpaper JSON, or a unified CuM bundle via Android Storage Access Framework.
+
+## Documentation
 
 - **[Project design](docs/PROJECT_DESIGN.md):** product direction, confirmed decisions, architecture proposals, reference repositories, open questions, and milestones.
-- **[Architecture](ARCHITECTURE.md):** what is currently implemented in this repository.
-- **[Agent instructions](AGENTS.md):** engineering conventions and the mandatory rule for keeping the central design current.
+- **[Architecture](ARCHITECTURE.md):** implemented modules, data flow, and persistence boundaries.
+- **[Agent instructions](AGENTS.md):** engineering conventions and documentation rules.
+- **[Release workflow](docs/RELEASE_WORKFLOW.md)** and **[Release signing](docs/RELEASE_SIGNING.md)**
 
-## Clone with references
-
-The EdgeX and XGesture source repositories are pinned as read-only Git submodules under `references/`.
-
-Clone them together with CuM:
+## Build
 
 ```bash
-git clone --recurse-submodules https://github.com/LeHungryBoi/CuM.git
+gradle :app:testDebugUnitTest
+gradle :app:assembleDebug
 ```
 
-For an existing clone, initialize or repair the submodules with:
+## Reference submodules
+
+The EdgeX and XGesture source repositories remain read-only research submodules under `references/`. Initialize them with:
 
 ```bash
 bash scripts/bootstrap-references.sh
 ```
-
-A normal `git clone` does not initialize submodules by default. Agent/cloud environments must run the bootstrap script or enable recursive submodules in their checkout action.
-
-## Project principles
-
-- Keep the Launcher, system bridge, and Paged-Wallpaper feature separated by responsibility.
-- Keep Paged-Wallpaper settings, assets, and backup data independent from generic Launcher settings.
-- Use root/LSPosed references for feasibility research; do not assume a root hook automatically replaces Android's real Recents or App Window transition system.
-- Treat upstream repositories as pinned research references, not build dependencies.
-- Do not depend on QuickSwitch.
-
-## Build and release documentation
-
-The repository retains the Android build and rolling-release template guidance for the implementation stage:
-
-- [Release workflow and automatic versioning](docs/RELEASE_WORKFLOW.md)
-- [Release signing](docs/RELEASE_SIGNING.md)
-
-An Android Gradle project and its CI workflow must be added and configured before APK build/release instructions apply.

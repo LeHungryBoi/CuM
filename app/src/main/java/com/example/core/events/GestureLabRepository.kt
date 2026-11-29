@@ -1,0 +1,52 @@
+package com.example.core.events
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.gestureLabDataStore: DataStore<Preferences> by preferencesDataStore(name = "cum_gesture_lab")
+
+class GestureLabRepository(private val context: Context) {
+
+    private object Keys {
+        val EDGE_ZONE_DP = floatPreferencesKey("edge_zone_dp")
+        val COMMIT_THRESHOLD = floatPreferencesKey("commit_threshold")
+        val SPRING_STIFFNESS = floatPreferencesKey("spring_stiffness")
+        val DAMPING_RATIO = floatPreferencesKey("damping_ratio")
+        val SHOW_HUD = booleanPreferencesKey("show_hud")
+    }
+
+    val config: Flow<GestureLabConfig> = context.gestureLabDataStore.data.map { prefs ->
+        GestureLabConfig(
+            edgeZoneWidthDp = prefs[Keys.EDGE_ZONE_DP] ?: 28f,
+            commitThreshold = prefs[Keys.COMMIT_THRESHOLD] ?: 0.34f,
+            transitionSpringStiffness = prefs[Keys.SPRING_STIFFNESS] ?: 420f,
+            transitionDampingRatio = prefs[Keys.DAMPING_RATIO] ?: 0.82f,
+            showTelemetryHud = prefs[Keys.SHOW_HUD] ?: false
+        )
+    }
+
+    suspend fun updateConfig(transform: (GestureLabConfig) -> GestureLabConfig) {
+        context.gestureLabDataStore.edit { prefs ->
+            val current = GestureLabConfig(
+                edgeZoneWidthDp = prefs[Keys.EDGE_ZONE_DP] ?: 28f,
+                commitThreshold = prefs[Keys.COMMIT_THRESHOLD] ?: 0.34f,
+                transitionSpringStiffness = prefs[Keys.SPRING_STIFFNESS] ?: 420f,
+                transitionDampingRatio = prefs[Keys.DAMPING_RATIO] ?: 0.82f,
+                showTelemetryHud = prefs[Keys.SHOW_HUD] ?: false
+            )
+            val next = transform(current)
+            prefs[Keys.EDGE_ZONE_DP] = next.edgeZoneWidthDp.coerceIn(12f, 64f)
+            prefs[Keys.COMMIT_THRESHOLD] = next.commitThreshold.coerceIn(0.15f, 0.75f)
+            prefs[Keys.SPRING_STIFFNESS] = next.transitionSpringStiffness.coerceIn(180f, 900f)
+            prefs[Keys.DAMPING_RATIO] = next.transitionDampingRatio.coerceIn(0.45f, 1.0f)
+            prefs[Keys.SHOW_HUD] = next.showTelemetryHud
+        }
+    }
+}
