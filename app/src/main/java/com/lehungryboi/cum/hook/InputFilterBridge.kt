@@ -83,8 +83,14 @@ internal class InputFilterBridge(
             arrayOf(filterClass),
             InvocationHandler { proxy, method, args ->
                 when (method.name) {
-                    "install" -> { currentHost = args?.getOrNull(0) }
-                    "uninstall" -> { currentHost = null }
+                    "install" -> {
+                        currentHost = args?.getOrNull(0)
+                        null
+                    }
+                    "uninstall" -> {
+                        currentHost = null
+                        null
+                    }
                     "asBinder" -> binder
                     "filterInputEvent" -> {
                         val event = args?.getOrNull(0) as? InputEvent
@@ -97,12 +103,13 @@ internal class InputFilterBridge(
                                 log("Pass-through input forwarding failed: ${error.message}")
                             }
                         }
+                        null
                     }
                     "hashCode" -> System.identityHashCode(proxy)
                     "equals" -> proxy === args?.getOrNull(0)
                     "toString" -> "CuM-PocInputFilter"
+                    else -> null
                 }
-                null
             }
         )
     }
