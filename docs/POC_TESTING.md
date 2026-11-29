@@ -11,7 +11,7 @@ The module uses the legacy Xposed API 82 entry format and is scoped to the packa
 ## Install and activate
 
 1. Build and install the CuM debug APK.
-2. In LSPosed, enable **CuM POC** and select the **android / System Framework** scope.
+2. In LSPosed, enable **CuM POC** and select the **System Framework** scope. On current Manager versions this may be shown as `system`; do not select the separate Android system-dialog process. See [LSPosed setup and troubleshooting](LSPOSED.md).
 3. Reboot so the system_server hook is loaded.
 4. Open CuM. The app should report that the system hook is ready.
 5. Choose **Left edge**, **Right edge**, or both. The selection is saved by the app and sent to system_server.
@@ -35,6 +35,7 @@ The card is owned by system_server, not by the CuM Activity. If the normal Andro
 
 ## Diagnosing a failed test
 
+- **All three test controls remain disabled:** tap **Check LSPosed connection**. CuM waits 2.5 seconds for the system-server status handshake, then reports a timeout. Check the framework/module/scope selection and inspect LSPosed Manager → Logs for `CuM:` entries using [LSPOSED.md](LSPOSED.md). Enabling the LSPosed Manager switch alone does not prove that CuM's hook callback ran.
 - **The test card never appears:** the system-server hook did not handle the show command, or the privileged overlay could not be created. Check the LSPosed log for `CuM:` messages.
 - **The card appears but never updates when you tap outside it:** the InputManagerService input-filter path is not reaching CuM. This is a hook/filter activation issue, not a gesture-threshold issue.
 - **The card updates for touches but says an edge is disabled:** enable that edge in the app and re-arm the observer.
