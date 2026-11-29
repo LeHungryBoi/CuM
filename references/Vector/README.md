@@ -44,7 +44,7 @@ They are useful references, but they are not interchangeable:
 | Reference | Pinned CuM submodule / upstream | Hook API | Evidence and limits |
 |---|---|---|---|
 | EdgeX | `references/EdgeX`, https://github.com/fcmfcm1999/EdgeX | Legacy `de.robv.android.xposed` API (declares API 82+) | Its README records a Vector 2.0 + Android 16 emulator test. This proves a legacy-API module path worked in that environment; it does not validate CuM's modern API 102 service bridge. |
-| XGesture | `references/XGesture`, https://github.com/qpst4/XGesture | Modern `io.github.libxposed` API 102 | Current upstream main uses API 102 for both module and service dependencies, declares min/target API 102, and enters through `SlideIndexLibXposedModule : XposedModule()`. This is the closer code-level reference for CuM's modern module lifecycle. |
+| XGesture | `references/XGesture`, https://github.com/qpst4/XGesture | Modern `io.github.libxposed` API 102 | The CuM-pinned submodule commit (`d5781e6`) already uses API 102 for the module and service dependencies; current upstream main also declares min/target API 102 and enters through `SlideIndexLibXposedModule : XposedModule()`. This is the closer code-level reference for CuM's modern module lifecycle. |
 
 Useful read-only source locations:
 
