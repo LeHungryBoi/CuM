@@ -2,30 +2,35 @@ name: CuM Android POC
 
 on:
   push:
-    branches: ["**"]
+    branches: ['**']
   pull_request:
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: cum-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: cum-android-poc-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  APP_VERSION_BASE: '0.1'
+  APP_VERSION_RUN_START: '1'
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout source and reference submodules
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: '21'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -36,7 +41,143 @@ jobs:
       - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.13"
+          gradle-version: '8.13'
 
-      - name: Run unit tests and build the debug APK
-        run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
+      - name: Calculate version and build debug APK
+        id: build
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$RUN_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid GitHub Actions run number: $RUN_NUMBER"
+            exit 1
+          fi
+
+          PATCH_NUMBER=$((RUN_NUMBER - APP_VERSION_RUN_START))
+          if (( PATCH_NUMBER < 0 )); then
+            echo "::error::Run number $RUN_NUMBER is before APP_VERSION_RUN_START=$APP_VERSION_RUN_START."
+            exit 1
+          fi
+
+          VERSION_NAME="${APP_VERSION_BASE}.${PATCH_NUMBER}"
+          echo "Building version $VERSION_NAME (versionCode $RUN_NUMBER)"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+          gradle :app:testDebugUnitTest :app:assembleDebug \
+            -PappVersionCode="$RUN_NUMBER" \
+            -PappVersionName="$VERSION_NAME" \
+            --stacktrace
+
+      - name: Publish this branch's rolling POC Pre-release
+        if: success() && github.event_name == 'push'
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          VERSION_NAME: ${{ steps.build.outputs.version_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DEFAULT_BRANCH="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.default_branch')"
+          if [[ -z "$DEFAULT_BRANCH" ]]; then
+            echo "::error::Could not determine the configured default branch."
+            exit 1
+          fi
+
+          # This is an unsigned-development-stage exception: never publish a debug-signed
+          # APK into the stable latest Release. Stable publishing will be enabled after
+          # release signing is configured and the POC is ready for normal distribution.
+          if [[ "$BRANCH_NAME" == "$DEFAULT_BRANCH" ]]; then
+            echo "Skipping stable Release: CuM is still an unsigned POC."
+            echo "Stable APK publishing remains disabled until release signing is configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          if [[ -z "$APK" || ! -f "$APK" ]]; then
+            echo "::error::No debug APK found in app/build/outputs/apk/debug/"
+            exit 1
+          fi
+
+          BRANCH_SLUG="$(printf '%s' "$BRANCH_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
+          [[ -n "$BRANCH_SLUG" ]] || BRANCH_SLUG="branch"
+          BRANCH_SLUG="${BRANCH_SLUG:0:40}"
+          BRANCH_HASH="$(printf '%s' "$BRANCH_NAME" | sha256sum | cut -c1-12)"
+          TAG="preview-${BRANCH_SLUG}-${BRANCH_HASH}"
+          RELEASE_TITLE="CuM POC Preview - ${BRANCH_NAME}"
+
+          APK_FOR_RELEASE="$RUNNER_TEMP/app-release.apk"
+          cp "$APK" "$APK_FOR_RELEASE"
+
+          NOTES="Development POC build (debug-signed).
+
+          Branch: ${BRANCH_NAME}
+          Version: ${VERSION_NAME} (versionCode ${GITHUB_RUN_NUMBER})
+          Commit: ${GITHUB_SHA}
+          Workflow run: #${GITHUB_RUN_NUMBER}
+
+          This rolling Pre-release contains an experimental LSPosed system-server gesture observer. It is not a stable Launcher release. Debug signing may change between CI runs; uninstall the previous POC build before installing a later build if Android rejects the update.
+
+          Setup and recovery: docs/POC_TESTING.md"
+
+          TAG_REF_API="repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}"
+          if gh api "$TAG_REF_API" >/dev/null 2>&1; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" \
+              -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref="refs/tags/${TAG}" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+          fi
+
+          gh release create "$TAG" "$APK_FOR_RELEASE#app-release.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$RELEASE_TITLE" \
+            --notes "$NOTES" \
+            --verify-tag \
+            --prerelease \
+            --latest=false
+
+          ACTUAL_TAG_SHA="$(gh api "$TAG_REF_API" --jq '.object.sha')"
+          if [[ "$ACTUAL_TAG_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::Preview tag points to $ACTUAL_TAG_SHA, expected $GITHUB_SHA"
+            exit 1
+          fi
+
+          ASSET_EXISTS="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | index("app-release.apk") != null')"
+          if [[ "$ASSET_EXISTS" != "true" ]]; then
+            echo "::error::Preview Release is missing app-release.apk"
+            exit 1
+          fi
+
+          RELEASE_URL="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          echo "release_url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
+          echo "Preview download: $RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report build details
+        if: always() && steps.build.outputs.version_name != ''
+        env:
+          VERSION_NAME: ${{ steps.build.outputs.version_name }}
+          VERSION_CODE: ${{ steps.build.outputs.version_code }}
+          RELEASE_URL: ${{ steps.publish.outputs.release_url }}
+        run: |
+          {
+            echo "## CuM POC build"
+            echo ""
+            echo "- Version: ${VERSION_NAME}"
+            echo "- versionCode: ${VERSION_CODE}"
+            if [[ -n "$RELEASE_URL" ]]; then
+              echo "- [Download branch Pre-release]($RELEASE_URL)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
