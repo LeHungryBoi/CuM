@@ -115,9 +115,10 @@ jobs:
           BRANCH_SLUG="${BRANCH_SLUG:0:40}"
           BRANCH_HASH="$(printf '%s' "$BRANCH_NAME" | sha256sum | cut -c1-12)"
           TAG="preview-${BRANCH_SLUG}-${BRANCH_HASH}"
-          RELEASE_TITLE="CuM POC Preview - ${BRANCH_NAME}"
+          RELEASE_TITLE="CuM POC Preview v${VERSION_NAME} - ${BRANCH_NAME}"
+          APK_ASSET_NAME="CuM-v${VERSION_NAME}.apk"
 
-          APK_FOR_RELEASE="$RUNNER_TEMP/app-release.apk"
+          APK_FOR_RELEASE="$RUNNER_TEMP/$APK_ASSET_NAME"
           cp "$APK" "$APK_FOR_RELEASE"
 
           NOTES="Development POC build (debug-signed).
@@ -144,7 +145,7 @@ jobs:
             gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
           fi
 
-          gh release create "$TAG" "$APK_FOR_RELEASE#app-release.apk" \
+          gh release create "$TAG" "$APK_FOR_RELEASE" \
             --repo "$GITHUB_REPOSITORY" \
             --title "$RELEASE_TITLE" \
             --notes "$NOTES" \
@@ -158,15 +159,24 @@ jobs:
             exit 1
           fi
 
-          ASSET_EXISTS="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | index("app-release.apk") != null')"
+          ACTUAL_RELEASE_TITLE="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json name --jq '.name')"
+          if [[ "$ACTUAL_RELEASE_TITLE" != "$RELEASE_TITLE" ]]; then
+            echo "::error::Preview Release title is '$ACTUAL_RELEASE_TITLE', expected '$RELEASE_TITLE'"
+            exit 1
+          fi
+
+          ASSET_EXISTS="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq "[.assets[].name] | index(\"$APK_ASSET_NAME\") != null")"
           if [[ "$ASSET_EXISTS" != "true" ]]; then
-            echo "::error::Preview Release is missing app-release.apk"
+            echo "::error::Preview Release is missing $APK_ASSET_NAME"
             exit 1
           fi
 
           RELEASE_URL="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          DOWNLOAD_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$APK_ASSET_NAME"
           echo "release_url=$RELEASE_URL" >> "$GITHUB_OUTPUT"
-          echo "Preview download: $RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "download_url=$DOWNLOAD_URL" >> "$GITHUB_OUTPUT"
+          echo "Preview release: $RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Preview APK: $DOWNLOAD_URL" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report build details
         if: always() && steps.build.outputs.version_name != ''
@@ -174,6 +184,7 @@ jobs:
           VERSION_NAME: ${{ steps.build.outputs.version_name }}
           VERSION_CODE: ${{ steps.build.outputs.version_code }}
           RELEASE_URL: ${{ steps.publish.outputs.release_url }}
+          DOWNLOAD_URL: ${{ steps.publish.outputs.download_url }}
         run: |
           {
             echo "## CuM POC build"
@@ -181,6 +192,9 @@ jobs:
             echo "- Version: ${VERSION_NAME}"
             echo "- versionCode: ${VERSION_CODE}"
             if [[ -n "$RELEASE_URL" ]]; then
-              echo "- [Download branch Pre-release]($RELEASE_URL)"
+              echo "- [Branch Pre-release]($RELEASE_URL)"
+            fi
+            if [[ -n "$DOWNLOAD_URL" ]]; then
+              echo "- [Download CuM-v${VERSION_NAME}.apk]($DOWNLOAD_URL)"
             fi
           } >> "$GITHUB_STEP_SUMMARY"

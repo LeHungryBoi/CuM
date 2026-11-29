@@ -44,25 +44,37 @@ Publishing runs for the same branch share a concurrency group because they updat
 5. Recreate the Release with the correct stable/Pre-release status and upload the new APK.
 6. Verify that the tag points to the current commit, the Release has the expected Pre-release state, and the APK asset exists.
 
-Each preview Release title and notes contain the full source branch name, commit SHA, and workflow run number. Recreating a Release resets its publication timestamp. Moving the tag also makes the GitHub source-code archives correspond to the same commit as the APK. The tag-based page and APK download URLs remain stable. There can be a short interval during publication when that branch's Release/asset URL is unavailable between deletion and recreation.
+Each Release title starts with the app version (for example, `CuM POC Preview v0.1.25 - poc/system-server-edge-gesture`), and its APK asset is named `CuM-v<version>.apk` (for example, `CuM-v0.1.25.apk`). The notes also contain the version, Android versionCode, full source branch name, commit SHA, and workflow run number. The APK filename and title must both be verified during publishing so update clients can identify a new build. Recreating a Release resets its publication timestamp. Moving the tag also makes the GitHub source-code archives correspond to the same commit as the APK. The tag-based page and APK download URLs remain stable. There can be a short interval during publication when that branch's Release/asset URL is unavailable between deletion and recreation.
 
 The workflow deliberately keeps one stable Release slot and one rolling preview slot per non-default branch, rather than a permanent Release for every commit. Keep repository Releases mutable; immutable Releases prevent this workflow from moving tags and deleting/recreating Releases. When migrating from the old shared `preview` tag, remove that legacy Release/tag once manually; the new workflow does not delete other branches' Releases.
 
 ## Download links
 
-Stable APK:
+Stable APK (replace `<version>` with the generated Android version name):
 
 ```text
-https://github.com/OWNER/REPOSITORY/releases/download/latest/app-release.apk
+https://github.com/OWNER/REPOSITORY/releases/download/latest/CuM-v<version>.apk
 ```
 
-Feature preview APK (replace `<branch-tag>` with the branch's tag shown on its Release page or in the successful Actions run summary):
+Feature preview APK (replace `<branch-tag>` with the branch's tag and `<version>` with the generated Android version name):
 
 ```text
-https://github.com/OWNER/REPOSITORY/releases/download/<branch-tag>/app-release.apk
+https://github.com/OWNER/REPOSITORY/releases/download/<branch-tag>/CuM-v<version>.apk
 ```
 
 Use the direct link printed in the successful Actions run summary. Do not substitute an Actions Artifact URL.
+
+## Obtainium configuration
+
+CuM's POC preview uses one rolling GitHub Release tag per branch. The tag is intentionally stable while the release is replaced, so configure Obtainium's GitHub source to use the **release title as the version string**. Also enable **include pre-releases**, because these development APKs are published as GitHub Pre-releases.
+
+Release titles begin with `CuM POC Preview v<version>`, and the single APK asset is named `CuM-v<version>.apk`. If an APK filename filter is configured, use:
+
+```regex
+^CuM-v.*\.apk$
+```
+
+The release title version matches the APK's Android `versionName` (ignoring the cosmetic leading `v` in the title). Obtainium documents the GitHub release-title option in its [App Sources guide](https://wiki.obtainium.imranr.dev/sources/).
 
 ## Automatic Android versioning
 

@@ -107,6 +107,8 @@ For an existing clone, run the bootstrap script above. GitHub Actions checkout s
 - Serialize publishing runs for the same branch because they update the same rolling tag; different branches may publish independently. Pull request validation uses separate concurrency groups.
 - Do not create permanent version tags or separate Releases for individual commits. Do not upload user-facing APKs as Actions Artifacts.
 - Give the user the direct GitHub Release download URL, not an Actions Artifact URL. Actions runs remain useful for logs and verification.
+- Put the generated Android `versionName` in every Release title (for example, `CuM POC Preview v0.1.25 - <branch>`) and in the APK asset filename (for example, `CuM-v0.1.25.apk`). Keep the branch name in the title/notes, preserve the rolling branch tag, and verify both the exact Release title and versioned APK asset before reporting success.
+- For rolling branch Releases with a stable tag, document that Obtainium must use the Release title as its version string and include Pre-releases; an APK filename filter, when used, must match the versioned `CuM-v<version>.apk` asset.
 - When copying the workflow into a project, adjust its Gradle tasks, APK output path, and signing configuration. Do not add a hardcoded default-branch name; read the configured default branch from GitHub repository metadata (for example, `gh api "repos/$GITHUB_REPOSITORY" --jq '.default_branch'`). Keep Releases mutable because the workflow moves tags and deletes/recreates Releases. Read `docs/RELEASE_WORKFLOW.md` and `docs/RELEASE_SIGNING.md`.
 
 ### Current POC-stage publishing exception
