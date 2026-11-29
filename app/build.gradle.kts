@@ -9,7 +9,7 @@ val ciVersionName = providers.gradleProperty("appVersionName").orNull ?: "1.0.0"
 
 android {
     namespace = "com.example"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.aistudio.cumlauncher.vkmqrx"
