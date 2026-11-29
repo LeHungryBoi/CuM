@@ -59,7 +59,7 @@ Useful read-only source locations:
 2. Keep `minApiVersion`, `targetApiVersion`, Gradle API dependency versions, and the documented Vector baseline aligned.
 3. Keep `java_init.list`, `module.prop`, and the configured scope list inside the APK. Verify the packaged APK rather than assuming source files were included.
 4. Treat each target process separately. The app process, `system_server` (`android`), and `com.android.systemui` have different class loaders and different hook-install results.
-5. Use `XposedServiceHelper` only for the app-to-framework service connection. A successful binder connection does **not** prove that a hook in `system_server` or SystemUI was installed.
+5. Use `XposedServiceHelper` only for the app-to-framework service connection. A successful binder connection does **not** prove that a hook in `system_server` or SystemUI was installed. Track `RemotePreferences` readiness independently and retry reads/listener registration if the store is unavailable during early boot.
 6. `XposedService` may be delivered before first unlock after reboot. Application startup and listener callbacks must be Direct-Boot safe. Do not read credential-protected preferences until `UserManager.isUserUnlocked` is true.
 7. Report SystemUI hook state from the SystemUI process via an explicit heartbeat. A static variable in `system_server` cannot prove that a hook was installed in SystemUI.
 8. Do not enable API 102 auto-hot-reload metadata until CuM implements both hot-reload lifecycle callbacks and safely reinstalls its hooks.
