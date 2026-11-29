@@ -83,17 +83,13 @@ internal class InputFilterBridge(
             arrayOf(filterClass),
             InvocationHandler { proxy, method, args ->
                 when (method.name) {
-                    "install" -> Unit
-                    "uninstall" -> Unit
+                    "install" -> { currentHost = args?.getOrNull(0) }
+                    "uninstall" -> { currentHost = null }
                     "asBinder" -> binder
                     "filterInputEvent" -> {
-                        val host = args?.getOrNull(0)
-                        val event = args?.getOrNull(1) as? InputEvent
-                        val policyFlags = args?.getOrNull(2) as? Int ?: 0
-
-                        // The generated AIDL call shape is (event, policyFlags); on some
-                        // builds the proxy receives the host separately through install().
-                        val resolvedHost = host ?: currentHost
+                        val event = args?.getOrNull(0) as? InputEvent
+                        val policyFlags = args?.getOrNull(1) as? Int ?: 0
+                        val resolvedHost = currentHost
                         if (resolvedHost != null && event != null) {
                             try {
                                 sendInputEvent.invoke(resolvedHost, event, policyFlags)
