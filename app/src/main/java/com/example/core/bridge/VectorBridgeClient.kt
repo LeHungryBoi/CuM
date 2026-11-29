@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.SystemClock
+import android.os.UserManager
 import android.provider.Settings
 import android.util.Log
 import io.github.libxposed.service.XposedService
@@ -16,8 +17,11 @@ import kotlinx.coroutines.flow.update
 
 class VectorBridgeClient(private val context: Context) {
 
-    private val localFallbackPrefs: SharedPreferences =
+    // Xposed's service provider is Direct-Boot aware. Do not touch credential-protected
+    // preferences until the user has unlocked after boot.
+    private val localFallbackPrefs: SharedPreferences by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         context.getSharedPreferences("cum_vector_bridge_local", Context.MODE_PRIVATE)
+    }
 
     @Volatile
     private var boundService: XposedService? = null
@@ -28,19 +32,23 @@ class VectorBridgeClient(private val context: Context) {
     private val _status = MutableStateFlow(VectorServiceStatus())
     val status: StateFlow<VectorServiceStatus> = _status.asStateFlow()
 
-    private val _hookSettings = MutableStateFlow(readSettingsFrom(localFallbackPrefs))
+    private val _hookSettings = MutableStateFlow(SystemHookSettings())
     val hookSettings: StateFlow<SystemHookSettings> = _hookSettings.asStateFlow()
 
+    @Volatile
     private var listenerRegistered = false
+
+    @Volatile
+    private var localSettingsLoaded = false
+
+    private val settingsLock = Any()
 
     fun initialize() {
         if (listenerRegistered) return
-        listenerRegistered = true
 
-        // Always disarm any stale armed state leftover from a previous boot
-        val sanitizedLocal = readSettingsFrom(localFallbackPrefs)
-        _hookSettings.value = sanitizedLocal
-        writeSettingsTo(localFallbackPrefs, sanitizedLocal)
+        // Safe before first unlock: this is where Vector can deliver its service binder.
+        // Local credential-protected settings are loaded later by onResume / verification.
+        ensureLocalSettingsLoaded()
 
         runCatching {
             XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
@@ -51,18 +59,10 @@ class VectorBridgeClient(private val context: Context) {
                     }.getOrNull()
                     remotePrefs = prefs
 
-                    if (prefs != null) {
-                        if (!prefs.contains(VectorBridgeContract.KEY_HOOK_ENABLED)) {
-                            writeSettingsTo(prefs, _hookSettings.value)
-                        } else {
-                            val synced = readSettingsFrom(prefs)
-                            _hookSettings.value = synced
-                            writeSettingsTo(localFallbackPrefs, synced)
-                            // Ensure stale RemotePreferences from last boot is explicitly disarmed
-                            if (!synced.hookEnabled && prefs.getBoolean(VectorBridgeContract.KEY_HOOK_ENABLED, false)) {
-                                writeSettingsTo(prefs, synced)
-                            }
-                        }
+                    // RemotePreferences availability before unlock is framework-dependent.
+                    // Defer all preference reads/writes until the user is unlocked.
+                    if (prefs != null && ensureLocalSettingsLoaded()) {
+                        syncRemotePreferences(prefs)
                     }
 
                     val scopes = runCatching { service.scope.toSet() }.getOrDefault(emptySet())
@@ -79,18 +79,70 @@ class VectorBridgeClient(private val context: Context) {
                 }
 
                 override fun onServiceDied(service: XposedService) {
-                    boundService = null
-                    remotePrefs = null
+                    if (boundService === service) {
+                        boundService = null
+                        remotePrefs = null
+                    }
                     _status.update {
                         it.copy(
                             isServiceBound = false,
-                            diagnosticSummary = "XposedService binder disconnected."
+                            selfHookInjected = false,
+                            systemServerHookActive = false,
+                            inputHookActive = false,
+                            systemUiHookActive = false,
+                            systemUiDetail = "Awaiting a fresh SystemUI heartbeat",
+                            diagnosticSummary = "XposedService binder disconnected; hook state is unverified."
                         )
                     }
                 }
             })
+            listenerRegistered = true
         }.onFailure { err ->
             Log.w("VectorBridgeClient", "XposedServiceHelper unavailable", err)
+        }
+    }
+
+    private fun isUserUnlocked(): Boolean {
+        return runCatching {
+            context.getSystemService(UserManager::class.java)?.isUserUnlocked != false
+        }.getOrDefault(true)
+    }
+
+    /**
+     * Credential-protected local preferences are intentionally deferred until first unlock.
+     * Vector's XposedProvider can start the module Application before that point.
+     */
+    private fun ensureLocalSettingsLoaded(): Boolean {
+        if (!isUserUnlocked()) return false
+        if (localSettingsLoaded) return true
+
+        synchronized(settingsLock) {
+            if (!localSettingsLoaded) {
+                val sanitizedLocal = readSettingsFrom(localFallbackPrefs)
+                _hookSettings.value = sanitizedLocal
+                writeSettingsTo(localFallbackPrefs, sanitizedLocal)
+                localSettingsLoaded = true
+                remotePrefs?.let(::syncRemotePreferences)
+            }
+        }
+        return true
+    }
+
+    private fun syncRemotePreferences(prefs: SharedPreferences) {
+        if (!isUserUnlocked()) return
+
+        if (!prefs.contains(VectorBridgeContract.KEY_HOOK_ENABLED)) {
+            writeSettingsTo(prefs, _hookSettings.value)
+            return
+        }
+
+        val synced = readSettingsFrom(prefs)
+        _hookSettings.value = synced
+        writeSettingsTo(localFallbackPrefs, synced)
+
+        // Explicitly persist the fail-closed state when a previous boot's arm token is stale.
+        if (!synced.hookEnabled && prefs.getBoolean(VectorBridgeContract.KEY_HOOK_ENABLED, false)) {
+            writeSettingsTo(prefs, synced)
         }
     }
 
@@ -104,6 +156,8 @@ class VectorBridgeClient(private val context: Context) {
     }
 
     fun runVerificationProbe(): VectorServiceStatus {
+        ensureLocalSettingsLoaded()
+
         val pm = context.packageManager
         val pkg = context.packageName
 
@@ -114,9 +168,14 @@ class VectorBridgeClient(private val context: Context) {
         val inputHookOk = runCatching {
             pm.checkPermission(VectorBridgeContract.PROBE_INPUT_HOOK, pkg) == PackageManager.PERMISSION_GRANTED
         }.getOrDefault(false)
-        val systemUiProbeOk = runCatching {
-            pm.checkPermission(VectorBridgeContract.PROBE_SYSTEMUI_HOOK, pkg) == PackageManager.PERMISSION_GRANTED
-        }.getOrDefault(false)
+        // SystemUI runs in a separate process. Its hook state is reported by the heartbeat,
+        // not by a system_server permission probe (which cannot see SystemUI's static fields).
+        _status.update {
+            it.copy(
+                systemUiHookActive = false,
+                systemUiDetail = "Waiting for a fresh SystemUI heartbeat"
+            )
+        }
 
         runCatching {
             context.sendBroadcast(
@@ -127,23 +186,16 @@ class VectorBridgeClient(private val context: Context) {
         val svc = boundService
         val scopes = if (svc != null) runCatching { svc.scope.toSet() }.getOrDefault(emptySet()) else emptySet()
 
+        val apiVersion = svc?.let { runCatching { it.apiVersion }.getOrDefault(0) } ?: 0
         val summary = buildString {
             when {
-                systemServerOk && inputHookOk -> {
-                    append("Vector system_server & input hooks verified active.")
-                }
-                svc != null && !scopes.contains("android") -> {
-                    append("Vector service bound, but 'android' (System Framework) scope is missing.")
-                }
-                svc != null -> {
-                    append("Vector service bound (API ${runCatching { svc.apiVersion }.getOrDefault(0)}), waiting for system_server reboot/hook activation.")
-                }
-                selfHooked -> {
-                    append("Self-hook active, but XposedService / system_server did not respond.")
-                }
-                else -> {
-                    append("Module not active in Vector / LSPosed (running in standard unprivileged app mode).")
-                }
+                svc == null && selfHooked -> append("CuM is injected in its own process, but the Vector service binder is unavailable.")
+                svc == null -> append("No XposedService binder. Confirm CuM is enabled as a module in Vector and relaunch after reboot.")
+                apiVersion < 102 -> append("Framework API $apiVersion detected; this build requires libxposed API 102 (Vector 2.2+).")
+                !scopes.contains("android") -> append("Vector service is bound, but the 'android' (system_server) scope is missing.")
+                !systemServerOk -> append("Service is bound, but the system_server verification hook did not answer. Inspect Vector module-load logs and reboot after changing scopes.")
+                !inputHookOk -> append("system_server answered, but PointerEventDispatcher was not hooked on this ROM. Inspect CuM-Vector hook-install logs.")
+                else -> append("Vector API $apiVersion: system_server and PointerEventDispatcher hooks verified.")
             }
         }
 
@@ -156,7 +208,7 @@ class VectorBridgeClient(private val context: Context) {
             selfHookInjected = selfHooked,
             systemServerHookActive = systemServerOk,
             inputHookActive = inputHookOk,
-            systemUiHookActive = _status.value.systemUiHookActive || systemUiProbeOk,
+            systemUiHookActive = _status.value.systemUiHookActive,
             lastVerifiedMillis = System.currentTimeMillis(),
             diagnosticSummary = summary
         )
@@ -217,6 +269,10 @@ class VectorBridgeClient(private val context: Context) {
     }
 
     fun updateHookSettings(transform: (SystemHookSettings) -> SystemHookSettings) {
+        if (!ensureLocalSettingsLoaded()) {
+            Log.w("VectorBridgeClient", "Ignoring hook-setting update before user unlock")
+            return
+        }
         val next = transform(_hookSettings.value)
         _hookSettings.value = next
         writeSettingsTo(localFallbackPrefs, next)
