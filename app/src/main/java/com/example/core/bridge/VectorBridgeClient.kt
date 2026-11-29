@@ -63,6 +63,8 @@ class VectorBridgeClient(private val context: Context) {
                     boundService = service
                     val prefs = runCatching {
                         service.getRemotePreferences(VectorBridgeContract.BRIDGE_PREFS_NAME)
+                    }.onFailure {
+                        Log.w("VectorBridgeClient", "RemotePreferences unavailable during service bind; will retry after unlock", it)
                     }.getOrNull()
                     remotePrefs = prefs
 
@@ -143,12 +145,16 @@ class VectorBridgeClient(private val context: Context) {
     }
 
     private fun refreshRemotePreferencesAfterUnlock() {
-        if (!isUserUnlocked() || remotePrefs != null) return
+        if (!isUserUnlocked()) return
+
+        remotePrefs?.let(::syncRemotePreferences)
+        if (remotePrefs != null) return
+
         val service = boundService ?: return
         val prefs = runCatching {
             service.getRemotePreferences(VectorBridgeContract.BRIDGE_PREFS_NAME)
         }.onFailure {
-            Log.w("VectorBridgeClient", "RemotePreferences unavailable after user unlock; will retry", it)
+            Log.w("VectorBridgeClient", "RemotePreferences still unavailable after unlock; will retry", it)
         }.getOrNull() ?: return
         remotePrefs = prefs
         syncRemotePreferences(prefs)
@@ -157,18 +163,23 @@ class VectorBridgeClient(private val context: Context) {
     private fun syncRemotePreferences(prefs: SharedPreferences) {
         if (!isUserUnlocked()) return
 
-        if (!prefs.contains(VectorBridgeContract.KEY_HOOK_ENABLED)) {
-            writeSettingsTo(prefs, _hookSettings.value)
-            return
-        }
+        runCatching {
+            if (!prefs.contains(VectorBridgeContract.KEY_HOOK_ENABLED)) {
+                writeSettingsTo(prefs, _hookSettings.value)
+                return@runCatching
+            }
 
-        val synced = readSettingsFrom(prefs)
-        _hookSettings.value = synced
-        writeSettingsTo(localFallbackPrefs, synced)
+            val synced = readSettingsFrom(prefs)
+            _hookSettings.value = synced
+            writeSettingsTo(localFallbackPrefs, synced)
 
-        // Explicitly persist the fail-closed state when a previous boot's arm token is stale.
-        if (!synced.hookEnabled && prefs.getBoolean(VectorBridgeContract.KEY_HOOK_ENABLED, false)) {
-            writeSettingsTo(prefs, synced)
+            // Explicitly persist the fail-closed state when a previous boot's arm token is stale.
+            if (!synced.hookEnabled && prefs.getBoolean(VectorBridgeContract.KEY_HOOK_ENABLED, false)) {
+                writeSettingsTo(prefs, synced)
+            }
+        }.onFailure {
+            if (remotePrefs === prefs) remotePrefs = null
+            Log.w("VectorBridgeClient", "RemotePreferences sync failed; a later verification will retry", it)
         }
     }
 
@@ -308,8 +319,15 @@ class VectorBridgeClient(private val context: Context) {
         }
         val next = transform(_hookSettings.value)
         _hookSettings.value = next
-        writeSettingsTo(localFallbackPrefs, next)
-        remotePrefs?.let { writeSettingsTo(it, next) }
+        runCatching { writeSettingsTo(localFallbackPrefs, next) }
+            .onFailure { Log.w("VectorBridgeClient", "Unable to persist local hook settings", it) }
+        remotePrefs?.let { prefs ->
+            runCatching { writeSettingsTo(prefs, next) }
+                .onFailure {
+                    remotePrefs = null
+                    Log.w("VectorBridgeClient", "Unable to update RemotePreferences; it will be reacquired", it)
+                }
+        }
     }
 
     private fun currentBootCount(): Int {
