@@ -1,0 +1,3 @@
+-keep class com.lehungryboi.cum.hook.MainHook { *; }
+-keep class com.lehungryboi.cum.hook.** { *; }
+-keepattributes *Annotation*
