@@ -9,6 +9,7 @@ The repository currently contains an experimental LSPosed gesture-observer POC. 
 - **[Project design](docs/PROJECT_DESIGN.md):** product direction, confirmed decisions, POC boundaries, reference repositories, open questions, and milestones.
 - **[Architecture](ARCHITECTURE.md):** the current Android app, system-server hook, IPC path, and floating/test overlays.
 - **[Agent instructions](AGENTS.md):** engineering conventions and the mandatory rule for keeping the central design current.
+- **[LSPosed setup and troubleshooting](docs/LSPOSED.md):** CuM's legacy Xposed API, System Framework scope, startup diagnostics, and current reference projects.
 - **[POC testing guide](docs/POC_TESTING.md):** LSPosed setup, configurable edge tests, diagnostics, emergency stop, and recovery.
 
 ## Current POC
