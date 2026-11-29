@@ -4,65 +4,100 @@
 
 ## Overview
 
-CuM is currently at the design and feasibility stage. This repository contains project documentation, agent instructions, release/build guidance, a reference-submodule setup, and two pinned external source repositories. It does not yet contain an Android application module, Launcher shell, system hook module, or runtime behavior.
+CuM currently contains an experimental Android system-server gesture-observer POC plus its project guidance and pinned source references. The POC uses the legacy Xposed API 82 entry format and is intended for LSPosed scope `android` (System Framework / system_server). It does not yet provide a Launcher, custom Recents, app-window transition control, or integrated Paged-Wallpaper rendering.
 
 ## Repository map
 
 ```text
 .
 ├── .github/workflows/
-│   └── android-build.yml.example
+│   ├── android-build.yml.example
+│   └── build.yml                  # POC debug build and unit-test workflow
+├── app/
+│   ├── src/main/
+│   │   ├── assets/xposed_init      # Legacy Xposed module entry point
+│   │   ├── java/com/lehungryboi/cum/
+│   │   │   ├── PocContract.kt      # App/system-server broadcast contract
+│   │   │   ├── gesture/            # Non-consuming right-edge swipe recognizer
+│   │   │   ├── hook/               # Xposed entry, input bridge, runtime, stop pill
+│   │   │   └── ui/                 # Minimal POC enable/status Activity
+│   │   ├── res/                    # App strings and resources
+│   │   └── AndroidManifest.xml
+│   ├── src/test/                   # Deterministic gesture-recognition tests
+│   ├── build.gradle.kts
+│   └── proguard-rules.pro
 ├── docs/
-│   ├── PROJECT_DESIGN.md       # Central product and technical design
-│   ├── PROJECT_SETUP.md        # Android project setup guidance
-│   ├── RELEASE_SIGNING.md      # Release keystore and signing guidance
-│   └── RELEASE_WORKFLOW.md    # Branch, rolling release, and versioning contract
+│   ├── PROJECT_DESIGN.md           # Central product and technical design
+│   ├── POC_TESTING.md              # Device setup, manual test, and recovery
+│   ├── PROJECT_SETUP.md
+│   ├── RELEASE_SIGNING.md
+│   └── RELEASE_WORKFLOW.md
 ├── references/
-│   ├── EdgeX/                  # Pinned Git submodule; read-only source reference
-│   └── XGesture/               # Pinned Git submodule; read-only source reference
+│   ├── EdgeX/                      # Pinned, read-only Git submodule
+│   └── XGesture/                   # Pinned, read-only Git submodule
 ├── scripts/
-│   └── bootstrap-references.sh # Initializes the reference submodules
-├── .gitmodules                 # Submodule URLs and checkout configuration
-├── AGENTS.md                   # Coding-agent rules and documentation policy
-├── ARCHITECTURE.md             # Current repository structure and behavior
-└── README.md                   # Project entry point
+│   ├── bootstrap-references.sh
+│   └── gradle.sh                   # Downloads/uses the pinned local Gradle distribution
+├── .gitmodules
+├── AGENTS.md
+├── ARCHITECTURE.md
+├── README.md
+├── build.gradle.kts
+├── gradle.properties
+└── settings.gradle.kts
 ```
 
-The contents of `references/EdgeX/` and `references/XGesture/` are owned by their upstream repositories. The CuM repository records pinned commit references; it does not vendor or compile those projects.
+The contents of `references/EdgeX/` and `references/XGesture/` are owned by their upstream repositories. They are pinned research sources, not Gradle dependencies.
 
-## Current components
+## Runtime components
 
-- `AGENTS.md` defines repository-wide coding-agent conventions, central design-document maintenance, submodule rules, Android engineering practices, and release/versioning rules.
-- `docs/PROJECT_DESIGN.md` is the central source of truth for the intended CuM product, confirmed decisions, current direction, constraints, and open questions.
-- `docs/RELEASE_WORKFLOW.md` and `docs/RELEASE_SIGNING.md` describe the planned Android CI build and distribution contract.
-- `.gitmodules` registers EdgeX and XGesture as shallow, pinned Git submodules under `references/`.
-- `scripts/bootstrap-references.sh` synchronizes and initializes those submodules for local and cloud-agent clones.
-- `.github/workflows/android-build.yml.example` is a reusable Android CI workflow example. It is not yet an active app build workflow.
+### App process
+
+- `PocContract` defines the explicit package-scoped command and status broadcast actions shared with system_server.
+- `ui/MainActivity` is a minimal status/control surface. It lets the user arm or disarm the observer and displays hook readiness, the last detected gesture, and any error.
+- The Activity does not perform input interception. It communicates with the system-side hook through explicit broadcasts.
+
+### system_server process
+
+- `hook/MainHook` loads only for package `android` and installs the system-server runtime.
+- `hook/SystemServerRuntime` hooks `InputManagerService.filterInputEvent` and initializes after `InputManagerService.start()`. It handles the app's arm/disarm commands, checks the sender UID, observes MotionEvents, and publishes status.
+- `hook/InputFilterBridge` activates the input-filter path. If no existing filter is registered, it installs a CuM-owned pass-through `IInputFilter` proxy that forwards the original event and policy flags. It does not replace an existing filter. On disarm it removes the filter only if CuM owns the currently registered instance.
+- `gesture/RightEdgeSwipeRecognizer` recognizes a right-edge swipe moving inward. It does not mutate, consume, or cancel the original input stream.
+- `hook/PocOverlayController` creates the floating system-layer emergency-stop pill from system_server. The observer refuses to arm if this control cannot be displayed. Tapping it disarms the observer and removes the CuM-owned filter, if any.
 
 ## Data and control flow
 
-There is no Android runtime or application data flow in the repository yet.
+1. The user installs the debug APK, enables CuM in LSPosed for `android`, and reboots.
+2. `InputManagerService.start()` initializes the system-side runtime and reports hook readiness to the app.
+3. The app sends an explicit arm command to the `android` package.
+4. system_server creates the emergency-stop pill first. Only after this succeeds does it activate the input observer.
+5. A right-edge swipe is recognized from the input event stream. The original event is left untouched and continues through Android's normal navigation handling.
+6. The system-side runtime briefly changes the pill label and sends a status update to the app.
+7. The user can tap the pill or the app's Disable control to disarm observation. A system_server restart returns the observer to the disabled state.
 
-At the repository/tooling level:
-
-1. A developer or agent clones CuM with `--recurse-submodules`, or runs `bash scripts/bootstrap-references.sh` after a normal clone.
-2. Git checks out the exact EdgeX and XGesture commits recorded by the CuM tree.
-3. Agents read the central design document before making product-level decisions and update it when a feature's final form is confirmed.
-4. The future Android implementation and CI workflow will be added after the Launcher and system-integration design is validated.
+If no input filter is present, the bridge registers a pass-through filter so the native input dispatcher calls the hooked path. If another input filter is already registered, CuM leaves it in place and observes the existing path. The exact behavior must be validated on the target ROM.
 
 ## Persistence and lifecycle
 
-No application persistence or runtime lifecycle has been implemented yet.
+The POC's armed state is intentionally in-memory only. It is not restored after process/device restart; each new system_server session begins disarmed. This avoids silently re-enabling a system-wide input hook after reboot.
 
-The intended design requires Paged-Wallpaper configuration, image assets, and backup/restore data to remain logically separate from generic Launcher settings. The exact storage format and module boundaries remain open; see `docs/PROJECT_DESIGN.md`.
+No Launcher settings, Paged-Wallpaper configuration/assets, or Recent Tasks state are implemented yet. The intended independent persistence boundary for Paged-Wallpaper remains in `docs/PROJECT_DESIGN.md`.
 
-## Important current constraints
+## Safety and limitations
 
+- The POC is observer-only. It does not consume Back/Home/Recents gestures.
+- The floating stop pill is shown before the observer is armed; if the overlay fails, arming is refused.
+- The system-server input-filter path is privileged and ROM/version-sensitive. A broken pass-through implementation could affect input dispatch. Recovery is to disable the CuM module in LSPosed and reboot.
+- The current implementation is not proven on-device yet. Build success alone does not prove the LSPosed hook or overlay works on the target ROM.
+- The POC does not control app transition progress or actual Recent Tasks.
 - QuickSwitch is not a supported or planned integration dependency.
-- External reference repositories are read-only submodules, not Gradle dependencies.
-- A normal Git clone does not initialize submodules unless recursive submodule cloning is enabled. Cloud/CI environments must explicitly initialize them.
-- EdgeX is GPL-3.0 and XGesture is AGPL-3.0. Reusing code requires a separate license review; merely referencing their architecture does not authorize copying code.
-- No Launcher base, Android application module, system hook implementation, IPC contract, or custom Recents implementation has been selected or implemented yet.
+
+## Build and verification
+
+- `.github/workflows/build.yml` runs the gesture-recognizer unit tests and assembles the debug APK.
+- `scripts/gradle.sh` bootstraps Gradle 8.13 for local builds.
+- `docs/POC_TESTING.md` contains LSPosed setup, test steps, acceptance criteria, and recovery instructions.
+- No release signing or stable APK publishing is configured for this POC yet.
 
 ## Documentation boundaries
 
