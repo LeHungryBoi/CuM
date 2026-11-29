@@ -296,6 +296,11 @@ fun GestureLabScreen(
                     ok = vectorStatus.systemServerHookActive
                 )
                 VerificationRow(
+                    label = "system_server RemotePreferences",
+                    detail = if (vectorStatus.remotePreferencesReady) "Settings loaded; change listener active" else "Not synchronized yet",
+                    ok = vectorStatus.remotePreferencesReady
+                )
+                VerificationRow(
                     label = "PointerEventDispatcher Hook",
                     detail = if (vectorStatus.inputHookActive) "Input stream hooked" else "Inactive",
                     ok = vectorStatus.inputHookActive
