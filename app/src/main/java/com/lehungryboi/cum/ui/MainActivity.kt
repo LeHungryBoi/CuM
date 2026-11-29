@@ -229,7 +229,7 @@ class MainActivity : Activity() {
         }, matchWidthWrap())
 
         val scroll = ScrollView(this).apply {
-            fillViewport = true
+            isFillViewport = true
             addView(root)
         }
         setContentView(scroll)

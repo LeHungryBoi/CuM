@@ -7,17 +7,19 @@ The repository currently contains an experimental LSPosed gesture-observer POC. 
 ## Start here
 
 - **[Project design](docs/PROJECT_DESIGN.md):** product direction, confirmed decisions, POC boundaries, reference repositories, open questions, and milestones.
-- **[Architecture](ARCHITECTURE.md):** the current Android app, system-server hook, IPC path, and floating stop control.
+- **[Architecture](ARCHITECTURE.md):** the current Android app, system-server hook, IPC path, and floating/test overlays.
 - **[Agent instructions](AGENTS.md):** engineering conventions and the mandatory rule for keeping the central design current.
-- **[POC testing guide](docs/POC_TESTING.md):** LSPosed setup, manual test, emergency stop, and recovery.
+- **[POC testing guide](docs/POC_TESTING.md):** LSPosed setup, configurable edge tests, diagnostics, emergency stop, and recovery.
 
 ## Current POC
 
-The first POC observes a right-edge swipe inside Android's `system_server` process without consuming or modifying the original input stream. When enabled, it shows a floating **CuM POC · ON · STOP** pill. Tap that pill to disarm the observer immediately.
+The POC observes inward swipes from configurable left and right screen edges inside Android's `system_server` process. Choose either edge or both in the app, then enable the observer.
 
-The POC starts disabled after every system-server restart. It requires LSPosed with CuM enabled for the `android` / System Framework scope. The floating stop control must appear before input observation is armed.
+**Open gesture test area** displays a centered, tappable card owned by system_server. Tap outside the card to check whether touch events are reaching CuM; swipe inward from an enabled edge to check recognition. The card shows the latest touch/gesture diagnostic and remains visible if Android Back navigates away from the app underneath. Tap the card itself to close the test area.
 
-This is a ROM-sensitive system hook experiment. It has not been confirmed on-device yet. Read the testing guide and recovery steps before enabling it.
+A separate floating **CuM POC · ON · STOP** pill remains available while observation is armed. Tap it to disarm immediately. The POC starts disabled after every system-server restart.
+
+This is still observer-only: the original Android input stream is not consumed or modified, so Android Back continues to work normally. The hook and overlay behavior are ROM-sensitive and have not been confirmed on-device yet. Read the testing guide and recovery steps before enabling it.
 
 ## Download and build
 
