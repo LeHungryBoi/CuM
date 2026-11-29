@@ -50,7 +50,7 @@ The Gesture Lab status card must be read as four independent gates:
 | system_server probe | Active | The module did not answer the custom permission probe in `android`. Check the `android` scope, reboot, module-load callback, and hook-install logs. |
 | system_server RemotePreferences | Settings loaded and listener active | The XposedService binder may exist while the remote preference store is still unavailable. Check the service logs; CuM retries synchronization and keeps interception disarmed until it succeeds. |
 | PointerEventDispatcher | Active | The module reached system_server but did not find/install the input hook on this Android/ROM build. This is a target-class/signature issue, not a service-binder issue. |
-| SystemUI heartbeat | Reports the actual `EdgeBackGestureHandler` hook result | SystemUI's class or method signatures may differ on this ROM. A service bind or system_server probe cannot stand in for this result. |
+| SystemUI heartbeat | Reports the actual `EdgeBackGestureHandler` hook result and whether SystemUI's own RemotePreferences are ready | SystemUI's class or method signatures may differ on this ROM, or that process may not have synchronized settings yet. A service bind or system_server probe cannot stand in for this result. |
 
 The current bridge defers credential-protected local preferences until the first user unlock. A service binder arriving before unlock is expected and must not crash the Application or prevent a later bind/status refresh.
 
