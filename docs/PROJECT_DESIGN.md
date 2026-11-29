@@ -24,7 +24,7 @@ The project is at the design and feasibility stage. This document intentionally 
 | LOCKED | **Do not depend on QuickSwitch.** It is no longer a viable maintained integration path, and its manager app is not open source. | Do not make QuickSwitch a dependency, setup requirement, or assumed Recents provider. |
 | LOCKED | Keep EdgeX and XGesture as external source references using Git submodules under `references/`. | Pin upstream commits; initialize references during agent setup; treat them as read-only. |
 | LOCKED | Maintain this central design document. | Agents must update it when a feature's final form or a project decision is explicitly confirmed. |
-| LOCKED | The first gesture POC is observer-only and must preserve the original Android input stream. | Do not consume or cancel Back/Home gestures in this first POC. |
+| DIRECTION | The first gesture POC should be observer-only and preserve the original Android input stream. | Validate gesture visibility first; do not consume or cancel Back/Home until a separate design and recovery test is approved. |
 | LOCKED | Any armed gesture POC must show a floating emergency-stop control before input observation is enabled. | If the stop control cannot be shown, refuse to arm. The observer starts disabled after every system-server restart. |
 | DIRECTION | Prefer root/LSPosed-level input interception research over ROM-specific SystemUI patches. | Study system input hooks and a small system bridge; validate on the target ROM before committing to the design. |
 | DIRECTION | Keep Paged-Wallpaper's settings and data separate from Launcher settings and data. | Treat it as an isolated feature/module with its own persistence and backup boundary. |
