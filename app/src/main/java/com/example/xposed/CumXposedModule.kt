@@ -128,10 +128,6 @@ class CumXposedModule : XposedModule() {
                 if (inputHookInstalled) PackageManager.PERMISSION_GRANTED
                 else PackageManager.PERMISSION_DENIED
             }
-            VectorBridgeContract.PROBE_SYSTEMUI_HOOK -> {
-                if (systemUiHookInstalled) PackageManager.PERMISSION_GRANTED
-                else PackageManager.PERMISSION_DENIED
-            }
             VectorBridgeContract.EXEC_SYSTEM_BACK -> {
                 if (dispatchSystemActionAsync(SystemGestureAction.SYSTEM_BACK, "VectorVerifyTest"))
                     PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
