@@ -11,7 +11,7 @@ import android.os.Process
 import android.view.InputEvent
 import android.view.MotionEvent
 import com.lehungryboi.cum.PocContract
-import com.lehungryboi.cum.gesture.RightEdgeSwipeRecognizer
+import com.lehungryboi.cum.gesture.EdgeSwipeRecognizer
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.XC_MethodHook
@@ -20,22 +20,35 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
 /**
  * Runs only inside Android's system_server process (the "android" LSPosed scope).
  *
- * POC contract: observe one right-edge swipe and leave the original event stream untouched.
+ * POC contract: observe configured edge swipes and leave Android's original event stream untouched.
  */
 internal object SystemServerRuntime {
     private const val TAG = "CuM"
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val recognizer = RightEdgeSwipeRecognizer(
+    private val recognizer = EdgeSwipeRecognizer(
         edgeWidthPx = 24f,
-        minimumDistancePx = 72f
+        minimumDistancePx = 72f,
+        enabledEdges = setOf(EdgeSwipeRecognizer.Edge.RIGHT)
     )
 
     @Volatile private var enabled = false
     @Volatile private var hookReady = false
-    @Volatile private var lastEvent = "No gesture detected yet"
+    @Volatile private var leftEdgeEnabled = false
+    @Volatile private var rightEdgeEnabled = true
+    @Volatile private var lastEvent = "No input event received yet."
     @Volatile private var lastError = ""
 
+    private data class TouchStart(
+        val edge: EdgeSwipeRecognizer.Edge?,
+        val edgeWasEnabled: Boolean,
+        val x: Float,
+        val y: Float,
+        val timeMs: Long
+    )
+
+    private var touchStart: TouchStart? = null
+    private var motionDownCount = 0L
     private var systemContext: Context? = null
     private var inputManagerService: Any? = null
     private var inputFilterBridge: InputFilterBridge? = null
@@ -51,8 +64,11 @@ internal object SystemServerRuntime {
 
             when (intent.action) {
                 PocContract.ACTION_SET_ENABLED -> {
+                    updateEdgeConfiguration(intent)
                     setEnabled(intent.getBooleanExtra(PocContract.EXTRA_ENABLED, false))
                 }
+                PocContract.ACTION_CONFIGURE_EDGES -> updateEdgeConfiguration(intent)
+                PocContract.ACTION_SHOW_TEST_AREA -> showTestArea()
                 PocContract.ACTION_STATUS_REQUEST -> sendStatus()
             }
         }
@@ -158,6 +174,8 @@ internal object SystemServerRuntime {
 
         val filter = IntentFilter().apply {
             addAction(PocContract.ACTION_SET_ENABLED)
+            addAction(PocContract.ACTION_CONFIGURE_EDGES)
+            addAction(PocContract.ACTION_SHOW_TEST_AREA)
             addAction(PocContract.ACTION_STATUS_REQUEST)
         }
 
@@ -171,6 +189,26 @@ internal object SystemServerRuntime {
     }
 
     @Synchronized
+    private fun updateEdgeConfiguration(intent: Intent) {
+        leftEdgeEnabled = intent.getBooleanExtra(PocContract.EXTRA_LEFT_EDGE_ENABLED, false)
+        rightEdgeEnabled = intent.getBooleanExtra(PocContract.EXTRA_RIGHT_EDGE_ENABLED, true)
+        val edges = buildSet {
+            if (leftEdgeEnabled) add(EdgeSwipeRecognizer.Edge.LEFT)
+            if (rightEdgeEnabled) add(EdgeSwipeRecognizer.Edge.RIGHT)
+        }
+        recognizer.updateEnabledEdges(edges)
+
+        val configured = describeEnabledEdges()
+        lastEvent = "Configured active edges: $configured"
+        overlayController?.updateTestArea(lastEvent)
+        if (enabled && edges.isEmpty()) {
+            setEnabled(false)
+        } else {
+            sendStatus()
+        }
+    }
+
+    @Synchronized
     private fun setEnabled(requested: Boolean) {
         val context = systemContext
         val service = inputManagerService
@@ -178,7 +216,9 @@ internal object SystemServerRuntime {
         if (!requested) {
             enabled = false
             recognizer.reset()
+            touchStart = null
             overlayController?.hide()
+            overlayController?.updateTestArea("Observer is OFF. Select an edge and enable it in the CuM app.")
             if (service != null) {
                 inputFilterBridge?.removeIfOwned(service)
             }
@@ -191,6 +231,12 @@ internal object SystemServerRuntime {
 
         if (!hookReady || context == null || service == null) {
             lastError = "The system-server hook is not ready. Enable the android scope and reboot."
+            sendStatus()
+            return
+        }
+
+        if (!leftEdgeEnabled && !rightEdgeEnabled) {
+            lastError = "Select the left edge, right edge, or both before enabling the observer."
             sendStatus()
             return
         }
@@ -209,13 +255,34 @@ internal object SystemServerRuntime {
                 ?: throw IllegalStateException("Input-filter bridge is unavailable.")
             enabled = true
             lastError = ""
-            lastEvent = "Armed. Swipe inward from the right edge."
+            lastEvent = "Observer armed. Active edges: ${describeEnabledEdges()}."
+            overlayController?.updateTestArea(lastEvent)
             log("POC armed. $detail")
         } catch (error: Throwable) {
             enabled = false
             overlayController?.hide()
             lastError = "Could not activate the input observer: ${error.message}"
             log(lastError)
+        }
+        sendStatus()
+    }
+
+    private fun showTestArea() {
+        val message = buildString {
+            append("Observer: ")
+            append(if (enabled) "ON" else "OFF")
+            append("\nActive edges: ")
+            append(describeEnabledEdges())
+            append("\n\nTap anywhere outside this card to try a touch. Swipe inward from a selected edge.")
+            append("\n\nAndroid Back still works normally in this observer-only test.")
+            append("\n\nNo input sample received yet.")
+        }
+        val shown = overlayController?.showTestArea(message) == true
+        lastEvent = if (shown) {
+            "Center gesture test area opened."
+        } else {
+            lastError = "The center gesture test area could not be displayed."
+            lastError
         }
         sendStatus()
     }
@@ -229,29 +296,81 @@ internal object SystemServerRuntime {
         recognizer.updateThresholds(edgeWidthPx, minimumDistancePx)
 
         val action = when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> RightEdgeSwipeRecognizer.Action.DOWN
-            MotionEvent.ACTION_MOVE -> RightEdgeSwipeRecognizer.Action.MOVE
-            MotionEvent.ACTION_UP -> RightEdgeSwipeRecognizer.Action.UP
-            MotionEvent.ACTION_CANCEL -> RightEdgeSwipeRecognizer.Action.CANCEL
-            else -> RightEdgeSwipeRecognizer.Action.OTHER
+            MotionEvent.ACTION_DOWN -> EdgeSwipeRecognizer.Action.DOWN
+            MotionEvent.ACTION_MOVE -> EdgeSwipeRecognizer.Action.MOVE
+            MotionEvent.ACTION_UP -> EdgeSwipeRecognizer.Action.UP
+            MotionEvent.ACTION_CANCEL -> EdgeSwipeRecognizer.Action.CANCEL
+            else -> EdgeSwipeRecognizer.Action.OTHER
         }
 
-        val detected = recognizer.onEvent(
+        val x = event.rawX
+        val y = event.rawY
+        val edgeAtDown = if (action == EdgeSwipeRecognizer.Action.DOWN) {
+            recognizer.edgeAt(x, screenWidth)
+        } else {
+            null
+        }
+
+        if (action == EdgeSwipeRecognizer.Action.DOWN) {
+            motionDownCount += 1
+            val edgeEnabled = edgeAtDown?.let(recognizer::isEnabled) == true
+            touchStart = TouchStart(edgeAtDown, edgeEnabled, x, y, event.eventTime)
+            lastEvent = if (edgeAtDown != null) {
+                "${edgeAtDown.name} edge touch received at x=${x.toInt()} (${if (edgeEnabled) "enabled" else "disabled"})."
+            } else {
+                "Input path alive: touch #$motionDownCount at x=${x.toInt()}, y=${y.toInt()}."
+            }
+            overlayController?.updateTestArea(lastEvent)
+            sendStatus()
+        }
+
+        val detectedEdge = recognizer.onEvent(
             action = action,
-            x = event.rawX,
-            y = event.rawY,
+            x = x,
+            y = y,
             eventTimeMs = event.eventTime,
             screenWidthPx = screenWidth,
             pointerCount = event.pointerCount
         )
 
-        if (detected) {
-            lastEvent = "Right-edge swipe detected; original gesture passed through."
-            overlayController?.showDetectedGesture()
+        if (detectedEdge != null) {
+            touchStart = null
+            lastEvent = "${detectedEdge.name} edge swipe detected. Original Android navigation event passed through."
+            overlayController?.showDetectedGesture(detectedEdge.name)
             sendStatus()
             log(lastEvent)
+            return
+        }
+
+        if (action == EdgeSwipeRecognizer.Action.UP) {
+            val start = touchStart
+            if (start?.edge != null) {
+                val deltaX = x - start.x
+                val deltaY = y - start.y
+                val duration = event.eventTime - start.timeMs
+                lastEvent = if (start.edgeWasEnabled) {
+                    "${start.edge.name} edge touch ended without a match: dx=${deltaX.toInt()}, dy=${deltaY.toInt()}, ${duration}ms."
+                } else {
+                    "${start.edge.name} edge was touched, but that edge is disabled."
+                }
+                overlayController?.updateTestArea(lastEvent)
+                sendStatus()
+            }
+            touchStart = null
+        } else if (action == EdgeSwipeRecognizer.Action.CANCEL) {
+            if (touchStart?.edge != null) {
+                lastEvent = "System cancelled the edge-touch sequence before a completed swipe."
+                overlayController?.updateTestArea(lastEvent)
+                sendStatus()
+            }
+            touchStart = null
         }
     }
+
+    private fun describeEnabledEdges(): String = buildList {
+        if (leftEdgeEnabled) add("LEFT")
+        if (rightEdgeEnabled) add("RIGHT")
+    }.joinToString(" + ").ifBlank { "none" }
 
     private fun isAllowedAppSender(receiver: BroadcastReceiver): Boolean {
         val context = systemContext ?: return false
@@ -272,6 +391,8 @@ internal object SystemServerRuntime {
                 .setPackage(PocContract.APP_PACKAGE)
                 .putExtra(PocContract.EXTRA_HOOK_READY, hookReady)
                 .putExtra(PocContract.EXTRA_ENABLED, enabled)
+                .putExtra(PocContract.EXTRA_LEFT_EDGE_ENABLED, leftEdgeEnabled)
+                .putExtra(PocContract.EXTRA_RIGHT_EDGE_ENABLED, rightEdgeEnabled)
                 .putExtra(PocContract.EXTRA_LAST_EVENT, lastEvent)
                 .putExtra(PocContract.EXTRA_ERROR, lastError)
             context.sendBroadcast(response)

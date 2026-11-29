@@ -1,6 +1,6 @@
 # Architecture
 
-> Describe what is actually present in this repository, not the complete future product design and not a changelog. See `docs/PROJECT_DESIGN.md` for intended product behavior and accepted design decisions.
+> Describe what is actually present in this repository, not the complete future product and not a changelog. See `docs/PROJECT_DESIGN.md` for intended product behavior and accepted design decisions.
 
 ## Overview
 
@@ -18,9 +18,9 @@ CuM currently contains an experimental Android system-server gesture-observer PO
 │   │   ├── assets/xposed_init      # Legacy Xposed module entry point
 │   │   ├── java/com/lehungryboi/cum/
 │   │   │   ├── PocContract.kt      # App/system-server broadcast contract
-│   │   │   ├── gesture/            # Non-consuming right-edge swipe recognizer
-│   │   │   ├── hook/               # Xposed entry, input bridge, runtime, stop pill
-│   │   │   └── ui/                 # Minimal POC enable/status Activity
+│   │   │   ├── gesture/            # Configurable left/right edge recognizer
+│   │   │   ├── hook/               # Xposed entry, input bridge, runtime, overlays
+│   │   │   └── ui/                 # POC settings, status, and test-area launcher
 │   │   ├── res/                    # App strings and resources
 │   │   └── AndroidManifest.xml
 │   ├── src/test/                   # Deterministic gesture-recognition tests
@@ -28,7 +28,7 @@ CuM currently contains an experimental Android system-server gesture-observer PO
 │   └── proguard-rules.pro
 ├── docs/
 │   ├── PROJECT_DESIGN.md           # Central product and technical design
-│   ├── POC_TESTING.md              # Device setup, manual test, and recovery
+│   ├── POC_TESTING.md              # Device setup, diagnostics, manual test, recovery
 │   ├── PROJECT_SETUP.md
 │   ├── RELEASE_SIGNING.md
 │   └── RELEASE_WORKFLOW.md
@@ -53,42 +53,45 @@ The contents of `references/EdgeX/` and `references/XGesture/` are owned by thei
 
 ### App process
 
-- `PocContract` defines the explicit package-scoped command and status broadcast actions shared with system_server.
-- `ui/MainActivity` is a minimal status/control surface. It lets the user arm or disarm the observer and displays hook readiness, the last detected gesture, and any error.
-- The Activity does not perform input interception. It communicates with the system-side hook through explicit broadcasts.
+- `PocContract` defines explicit package-scoped configuration, arm/disarm, test-area, and status broadcasts shared with system_server.
+- `ui/MainActivity` lets the user independently enable left and right edge detection, arm/disarm the observer, open the system-owned test panel, and inspect the most recent input diagnostic.
+- The Activity persists only the edge selections. It does not perform input interception. It communicates with the system-side hook through explicit broadcasts.
 
 ### system_server process
 
 - `hook/MainHook` loads only for package `android` and installs the system-server runtime.
-- `hook/SystemServerRuntime` hooks `InputManagerService.filterInputEvent` and initializes after `InputManagerService.start()`. It handles the app's arm/disarm commands, checks the sender UID, observes MotionEvents, and publishes status.
+- `hook/SystemServerRuntime` hooks `InputManagerService.filterInputEvent` and initializes after `InputManagerService.start()`. It handles configuration, arm/disarm and test-area commands, checks the sender UID, observes MotionEvents, and publishes status.
 - `hook/InputFilterBridge` activates the input-filter path. If no existing filter is registered, it installs a CuM-owned pass-through `IInputFilter` proxy that forwards the original event and policy flags. It does not replace an existing filter. On disarm it removes the filter only if CuM owns the currently registered instance.
-- `gesture/RightEdgeSwipeRecognizer` recognizes a right-edge swipe moving inward. It does not mutate, consume, or cancel the original input stream.
-- `hook/PocOverlayController` creates the floating system-layer emergency-stop pill from system_server. The observer refuses to arm if this control cannot be displayed. Tapping it disarms the observer and removes the CuM-owned filter, if any.
+- `gesture/EdgeSwipeRecognizer` recognizes an inward swipe from each enabled screen edge. It does not mutate, consume, or cancel the original input stream.
+- `hook/PocOverlayController` creates two independent system-layer windows: the floating emergency-stop pill and a centered tappable test card. The observer refuses to arm if the stop pill cannot be displayed. Tapping the stop pill disarms the observer; tapping the test card closes only that card.
 
 ## Data and control flow
 
 1. The user installs the debug APK, enables CuM in LSPosed for `android`, and reboots.
 2. `InputManagerService.start()` initializes the system-side runtime and reports hook readiness to the app.
-3. The app sends an explicit arm command to the `android` package.
-4. system_server creates the emergency-stop pill first. Only after this succeeds does it activate the input observer.
-5. A right-edge swipe is recognized from the input event stream. The original event is left untouched and continues through Android's normal navigation handling.
-6. The system-side runtime briefly changes the pill label and sends a status update to the app.
-7. The user can tap the pill or the app's Disable control to disarm observation. A system_server restart returns the observer to the disabled state.
+3. The app sends its saved left/right edge selection to system_server.
+4. When the user arms the observer, system_server creates the emergency-stop pill first. Only after this succeeds does it activate the input observer.
+5. The app can request a centered test card independently of the observer. The card is owned by system_server, so it remains present if Android Back navigates away from the underlying Activity.
+6. Touch-down samples and completed edge gestures update the card and the app's diagnostic status. The original event is left untouched and continues through Android's normal navigation handling.
+7. The user can tap the pill or the app's Disable control to disarm observation. Tapping the center card closes only the test card. A system_server restart returns the observer to the disabled state.
 
 If no input filter is present, the bridge registers a pass-through filter so the native input dispatcher calls the hooked path. If another input filter is already registered, CuM leaves it in place and observes the existing path. The exact behavior must be validated on the target ROM.
 
 ## Persistence and lifecycle
 
-The POC's armed state is intentionally in-memory only. It is not restored after process/device restart; each new system_server session begins disarmed. This avoids silently re-enabling a system-wide input hook after reboot.
+- The app stores the selected left/right edge toggles in its own preferences.
+- The observer's armed state is intentionally in-memory only. It is not restored after process/device restart; each new system_server session begins disarmed.
+- The center test card and emergency pill are system_server-owned windows and disappear when system_server restarts.
 
 No Launcher settings, Paged-Wallpaper configuration/assets, or Recent Tasks state are implemented yet. The intended independent persistence boundary for Paged-Wallpaper remains in `docs/PROJECT_DESIGN.md`.
 
 ## Safety and limitations
 
-- The POC is observer-only. It does not consume Back/Home/Recents gestures.
-- The floating stop pill is shown before the observer is armed; if the overlay fails, arming is refused.
+- The POC is observer-only. It does not consume Back/Home/Recents gestures. Android Back may navigate away from the app underneath the center test card.
+- The emergency stop pill is shown before the observer is armed; if the pill fails, arming is refused.
+- The test card is an independent visual/input diagnostic surface. Its appearance does not by itself prove that the input hook receives events; its changing diagnostic text provides that evidence.
 - The system-server input-filter path is privileged and ROM/version-sensitive. A broken pass-through implementation could affect input dispatch. Recovery is to disable the CuM module in LSPosed and reboot.
-- The current implementation is not proven on-device yet. Build success alone does not prove the LSPosed hook or overlay works on the target ROM.
+- Device-level behavior is not verified by a successful CI build alone.
 - The POC does not control app transition progress or actual Recent Tasks.
 - QuickSwitch is not a supported or planned integration dependency.
 
@@ -96,7 +99,7 @@ No Launcher settings, Paged-Wallpaper configuration/assets, or Recent Tasks stat
 
 - `.github/workflows/build.yml` runs the gesture-recognizer unit tests and assembles the debug APK.
 - `scripts/gradle.sh` bootstraps Gradle 8.13 for local builds.
-- `docs/POC_TESTING.md` contains LSPosed setup, test steps, acceptance criteria, and recovery instructions.
+- `docs/POC_TESTING.md` contains LSPosed setup, test steps, diagnostic interpretation, and recovery instructions.
 - No release signing or stable APK publishing is configured for this POC yet.
 
 ## Documentation boundaries

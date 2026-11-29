@@ -6,7 +6,7 @@
 
 CuM (Control ur MultiVerse) is an Android launcher and system-interaction project exploring a more controllable home-screen experience: a multi-page workspace with integrated wallpaper rendering, custom app transitions, gesture-driven navigation, and a user-defined Recent Tasks experience.
 
-The project is at the design and feasibility stage. This document intentionally distinguishes decisions from ideas that still need experiments. The repository currently contains project guidance and reference sources, not a finished Launcher or Android application.
+The project is at the design and feasibility stage. This document intentionally distinguishes decisions from ideas that still need experiments. The repository currently contains project guidance and a system-hook feasibility POC, not a finished Launcher.
 
 ### Decision labels
 
@@ -173,7 +173,7 @@ Record the exact ROM build, Android build, root provider, LSPosed/Xposed framewo
 
 1. **Reference environment:** initialize the pinned submodules and document the exact source locations relevant to input hooks and overlays.
 2. **Launcher evaluation:** compare candidate launchers against the criteria in section 3.1; do not fork until a baseline is selected.
-3. **System-hook observer POC:** receive a narrowly scoped right-edge swipe in `system_server` without consuming or changing the original MotionEvent stream. Show the floating emergency-stop pill before arming, and start disarmed after every system-server restart. Verify Android Back remains functional.
+3. **System-hook observer POC:** receive configured left/right edge swipes in `system_server` without consuming or changing the original MotionEvent stream. Show the floating emergency-stop pill before arming, start disarmed after every system-server restart, and provide a system-owned centered test card that displays input diagnostics and can be dismissed by tapping it.
 4. **Gesture-control feasibility:** only after the observer POC is stable, separately investigate how to cancel or redirect a gesture safely. Do not silently turn the observer into an input-consuming hook.
 5. **IPC proof of concept:** pass lifecycle events from the system-side component to a minimal CuM process receiver, including cancellation and process restart.
 6. **Workspace proof of concept:** maintain real page progress in a Launcher workspace and render a multi-page wallpaper from that state.
@@ -192,7 +192,6 @@ This document is the source of truth for **intended product behavior and accepte
 - Keep `ARCHITECTURE.md` focused on what is actually present in the repository. Update it when implementation, module layout, data flow, or runtime behavior changes.
 - Keep `README.md` focused on project orientation and setup; link to this document rather than duplicating the full design.
 
-
 ## 9. Current gesture observer POC
 
 The first implementation experiment is deliberately smaller than the eventual system-navigation design.
@@ -200,19 +199,20 @@ The first implementation experiment is deliberately smaller than the eventual sy
 ### Confirmed POC behavior
 
 - The LSPosed module loads only in the `android` / `system_server` process.
-- It observes a single right-edge swipe moving inward.
+- The user can independently enable left-edge and right-edge inward-swipe recognition from the CuM app; right edge is the default.
 - The original input event is forwarded unchanged. The hook must not consume, cancel, rewrite, or delay the user's Back/Home input.
-- The app process can arm or disarm the observer through an explicit, package-scoped command/status bridge.
+- The app process can configure, arm, or disarm the observer through explicit, package-scoped command/status broadcasts.
 - Before arming input observation, system_server must display an interactive floating emergency-stop pill. If the overlay cannot be displayed, do not enable observation.
-- Tapping the pill disarms the observer immediately, resets its gesture state, removes an input filter only when CuM itself installed that filter, and removes the pill.
-- The observer starts disabled after every system_server restart. It is opt-in for each test session.
+- The app can open a separate centered test card owned by system_server. The card displays input samples and gesture-recognition results, and tapping the card closes it without disarming the observer.
+- Tapping the emergency-stop pill disarms the observer immediately, resets its gesture state, removes an input filter only when CuM itself installed that filter, and removes the pill.
+- The observer starts disabled after every system-server restart. It is opt-in for each test session.
 - If the system hook or stop control behaves incorrectly, the recovery path is to disable CuM's LSPosed module and reboot.
 
 ### Technical scope
 
 The current implementation investigates the `InputManagerService.filterInputEvent` path. If no input filter is registered, a pass-through filter may be installed so the native input dispatcher activates that path. The pass-through implementation must forward every event with its original policy flags. If another filter is already registered, do not replace it.
 
-The POC overlay is created from system_server using a system overlay window type. It is not the final Recents surface and does not grant CuM ownership of Android task transitions.
+The POC overlays are created from system_server using a system overlay window type. The center test card is independent from the CuM Activity, so it remains present if Android Back navigates away from the app underneath it. The overlays are not the final Recents surface and do not grant CuM ownership of Android task transitions.
 
 ### Explicit non-goals
 
@@ -228,9 +228,11 @@ The POC overlay is created from system_server using a system overlay window type
 1. The LSPosed hook loads in the `android` scope on the target device.
 2. The app reports hook readiness after system_server initializes InputManagerService.
 3. Enabling the observer shows the floating stop pill before arming.
-4. A right-edge inward swipe is reported by CuM.
-5. Android's original Back behavior still works after the POC sees the gesture.
-6. Tapping the pill stops observation and removes the CuM-owned filter, if one was installed.
-7. Rebooting leaves the observer disabled until explicitly enabled again.
+4. The centered test card can be opened and dismissed by tapping it.
+5. A tap outside the card updates the card with a system input sample.
+6. An inward swipe from each enabled edge is reported by CuM.
+7. Android's original Back behavior still works after the POC sees the gesture.
+8. Tapping the pill stops observation and removes the CuM-owned filter, if one was installed.
+9. Rebooting leaves the observer disabled until explicitly enabled again.
 
-A successful observer POC proves only that the selected input path and kill-switch overlay work on the tested ROM. It does not prove that CuM can safely replace system navigation or control Recents.
+A successful observer POC proves only that the selected input path, gesture recognizer, and kill-switch/test overlays work on the tested ROM. It does not prove that CuM can safely replace system navigation or control Recents.

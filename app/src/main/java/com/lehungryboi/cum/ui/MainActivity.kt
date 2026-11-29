@@ -12,44 +12,67 @@ import android.os.Process
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
-import com.lehungryboi.cum.PocContract
 import com.lehungryboi.cum.BuildConfig
+import com.lehungryboi.cum.PocContract
 
 class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var lastEventView: TextView
+    private lateinit var leftEdgeCheckBox: CheckBox
+    private lateinit var rightEdgeCheckBox: CheckBox
     private lateinit var enableButton: Button
     private lateinit var disableButton: Button
+    private lateinit var testAreaButton: Button
+
     private var receiverRegistered = false
+    private var hookReady = false
+    private var observerEnabled = false
+    private var leftEdgeEnabled = false
+    private var rightEdgeEnabled = true
+
+    private val preferences by lazy {
+        getSharedPreferences("gesture_observer_poc", Context.MODE_PRIVATE)
+    }
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != PocContract.ACTION_STATUS_RESPONSE) return
             if (Build.VERSION.SDK_INT >= 34 && sentFromUid != Process.SYSTEM_UID) return
 
-            val hookReady = intent.getBooleanExtra(PocContract.EXTRA_HOOK_READY, false)
-            val enabled = intent.getBooleanExtra(PocContract.EXTRA_ENABLED, false)
+            val wasHookReady = hookReady
+            hookReady = intent.getBooleanExtra(PocContract.EXTRA_HOOK_READY, false)
+            observerEnabled = intent.getBooleanExtra(PocContract.EXTRA_ENABLED, false)
             val error = intent.getStringExtra(PocContract.EXTRA_ERROR).orEmpty()
             val lastEvent = intent.getStringExtra(PocContract.EXTRA_LAST_EVENT).orEmpty()
 
             statusView.text = when {
                 !hookReady -> "System hook has not responded. Enable CuM in LSPosed under the android scope, then reboot."
-                enabled -> "ARMED · right-edge swipe observer is active."
-                else -> "Hook loaded · POC is disabled."
+                observerEnabled -> "Observer is ON · active edges: ${activeEdgesLabel()}."
+                leftEdgeEnabled || rightEdgeEnabled -> "Hook loaded · observer is OFF."
+                else -> "Hook loaded · choose at least one edge to enable the observer."
             }
             if (error.isNotBlank()) {
                 statusView.text = "$error\n\n${statusView.text}"
             }
-            lastEventView.text = lastEvent.ifBlank { "No system event received yet." }
-            enableButton.isEnabled = hookReady && !enabled
-            disableButton.isEnabled = hookReady && enabled
+            lastEventView.text = lastEvent.ifBlank { "No input event received yet." }
+            refreshButtons()
+
+            // The system_server receiver may not exist yet when the Activity first resumes.
+            // Re-send the saved edge selection once the hook reports readiness.
+            if (hookReady && !wasHookReady) {
+                applyEdgeConfiguration()
+            }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        leftEdgeEnabled = preferences.getBoolean(PREF_LEFT_EDGE, false)
+        rightEdgeEnabled = preferences.getBoolean(PREF_RIGHT_EDGE, true)
         buildUi()
     }
 
@@ -67,6 +90,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        applyEdgeConfiguration()
         requestStatus()
     }
 
@@ -85,7 +109,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP
-            setPadding(dp(24), dp(28), dp(24), dp(24))
+            setPadding(dp(24), dp(28), dp(24), dp(28))
             setBackgroundColor(0xFFF4F6FA.toInt())
         }
 
@@ -98,7 +122,7 @@ class MainActivity : Activity() {
 
         root.addView(TextView(this).apply {
             text = "System gesture observer · proof of concept"
-            textSize = 15f
+            textSize = 14f
             setTextColor(0xFF536176.toInt())
             setPadding(0, dp(7), 0, dp(6))
         }, matchWidthWrap())
@@ -120,12 +144,54 @@ class MainActivity : Activity() {
         root.addView(statusView, matchWidthWrap())
 
         lastEventView = TextView(this).apply {
-            text = "No system event received yet."
+            text = "No input event received yet."
             textSize = 13f
-            setTextColor(0xFF536176.toInt())
+            setTextColor(0xFF334155.toInt())
             setPadding(0, dp(14), 0, dp(18))
         }
         root.addView(lastEventView, matchWidthWrap())
+
+        root.addView(TextView(this).apply {
+            text = "Active edge triggers"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF172033.toInt())
+            setPadding(0, dp(4), 0, dp(4))
+        }, matchWidthWrap())
+
+        leftEdgeCheckBox = CheckBox(this).apply {
+            text = "Left edge · swipe inward"
+            textSize = 14f
+            isChecked = leftEdgeEnabled
+        }
+        root.addView(leftEdgeCheckBox, matchWidthWrap())
+
+        rightEdgeCheckBox = CheckBox(this).apply {
+            text = "Right edge · swipe inward"
+            textSize = 14f
+            isChecked = rightEdgeEnabled
+        }
+        root.addView(rightEdgeCheckBox, matchWidthWrap())
+
+        leftEdgeCheckBox.setOnCheckedChangeListener { _, checked ->
+            leftEdgeEnabled = checked
+            preferences.edit().putBoolean(PREF_LEFT_EDGE, checked).apply()
+            applyEdgeConfiguration()
+            refreshButtons()
+        }
+        rightEdgeCheckBox.setOnCheckedChangeListener { _, checked ->
+            rightEdgeEnabled = checked
+            preferences.edit().putBoolean(PREF_RIGHT_EDGE, checked).apply()
+            applyEdgeConfiguration()
+            refreshButtons()
+        }
+
+        testAreaButton = Button(this).apply {
+            text = "Open gesture test area"
+            isEnabled = false
+            setOnClickListener { openTestArea() }
+        }
+        root.addView(testAreaButton, matchWidthWrap())
 
         enableButton = Button(this).apply {
             text = "Enable observer"
@@ -144,40 +210,64 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = """
                 Setup:
-                1. Install this APK.
-                2. Enable CuM in LSPosed for the android / System Framework scope.
-                3. Reboot, open CuM, then enable the observer.
+                1. Enable CuM in LSPosed for android / System Framework.
+                2. Reboot, open CuM, and choose the edge or edges to test.
+                3. Enable the observer, then open the gesture test area.
 
                 Test:
-                • Swipe inward from the right edge.
-                • The floating CuM pill should briefly say RIGHT EDGE SEEN.
-                • Android Back is intentionally NOT consumed in this POC.
-                • Tap the floating pill at any time to stop observation immediately.
+                • Tap outside the center card. The card should report that input reached system_server.
+                • Swipe inward from an enabled edge. The card should report the detected edge.
+                • Tap the center card to close the test area.
+                • Tap the small CuM pill to stop observation immediately.
 
-                Safety:
-                The observer is disarmed by default after every system-server restart.
-                The floating stop control is shown before input observation is armed.
+                This POC only observes. Android Back still runs normally, so the app underneath may navigate away.
+                The center test card belongs to system_server and remains visible until you tap it.
             """.trimIndent()
             textSize = 13f
             setTextColor(0xFF39475C.toInt())
-            setPadding(0, dp(22), 0, 0)
+            setPadding(0, dp(20), 0, 0)
         }, matchWidthWrap())
 
-        setContentView(root)
+        val scroll = ScrollView(this).apply {
+            fillViewport = true
+            addView(root)
+        }
+        setContentView(scroll)
+        refreshButtons()
+    }
+
+    private fun applyEdgeConfiguration() {
+        if (!receiverRegistered) return
+        sendBroadcast(
+            Intent(PocContract.ACTION_CONFIGURE_EDGES)
+                .setPackage(PocContract.SYSTEM_PACKAGE)
+                .putExtra(PocContract.EXTRA_LEFT_EDGE_ENABLED, leftEdgeEnabled)
+                .putExtra(PocContract.EXTRA_RIGHT_EDGE_ENABLED, rightEdgeEnabled)
+        )
     }
 
     private fun setObserverEnabled(enabled: Boolean) {
-        val intent = Intent(PocContract.ACTION_SET_ENABLED)
-            .setPackage(PocContract.SYSTEM_PACKAGE)
-            .putExtra(PocContract.EXTRA_ENABLED, enabled)
-        sendBroadcast(intent)
+        sendBroadcast(
+            Intent(PocContract.ACTION_SET_ENABLED)
+                .setPackage(PocContract.SYSTEM_PACKAGE)
+                .putExtra(PocContract.EXTRA_ENABLED, enabled)
+                .putExtra(PocContract.EXTRA_LEFT_EDGE_ENABLED, leftEdgeEnabled)
+                .putExtra(PocContract.EXTRA_RIGHT_EDGE_ENABLED, rightEdgeEnabled)
+        )
         statusView.text = if (enabled) {
-            "Enabling… waiting for the system-server response."
+            "Enabling observer… waiting for system_server."
         } else {
-            "Disabling… waiting for the system-server response."
+            "Disabling observer… waiting for system_server."
         }
-        enableButton.isEnabled = false
-        disableButton.isEnabled = false
+        refreshButtons()
+    }
+
+    private fun openTestArea() {
+        sendBroadcast(
+            Intent(PocContract.ACTION_SHOW_TEST_AREA)
+                .setPackage(PocContract.SYSTEM_PACKAGE)
+        )
+        lastEventView.text = "Opening the centered system test panel…"
     }
 
     private fun requestStatus() {
@@ -187,6 +277,23 @@ class MainActivity : Activity() {
         )
     }
 
+    private fun refreshButtons() {
+        if (!::enableButton.isInitialized) return
+        enableButton.isEnabled = hookReady && !observerEnabled && (leftEdgeEnabled || rightEdgeEnabled)
+        disableButton.isEnabled = hookReady && observerEnabled
+        testAreaButton.isEnabled = hookReady
+    }
+
+    private fun activeEdgesLabel(): String = buildList {
+        if (leftEdgeEnabled) add("LEFT")
+        if (rightEdgeEnabled) add("RIGHT")
+    }.joinToString(" + ").ifBlank { "none" }
+
     private fun matchWidthWrap() =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+    companion object {
+        private const val PREF_LEFT_EDGE = "left_edge_enabled"
+        private const val PREF_RIGHT_EDGE = "right_edge_enabled"
+    }
 }
