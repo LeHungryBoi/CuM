@@ -96,18 +96,14 @@ For an existing clone, run the bootstrap script above. GitHub Actions checkout s
 4. Check that submodule pointers, `.gitmodules`, bootstrap instructions, and reference documentation agree.
 5. Report exact verification results and remaining limitations.
 
-## Branches and rolling GitHub Releases
+## Branches and per-commit GitHub Releases
 
 - Identify the repository's configured **default branch** from GitHub/repository settings. Never assume it is named `main` or `master`.
-- Do feature work, substantial fixes, and risky refactors on focused branches, not directly on the default branch.
-- Every successful push to the default branch refreshes the single stable GitHub Release at tag `latest`. It must not be marked Pre-release.
-- Every successful push to a non-default branch refreshes that branch's own **Pre-release** with its APK. Use a valid branch-specific rolling tag containing a readable branch slug and a hash of the full branch name; include the full branch name in the Release title and notes.
-- Update only the Release for the branch being built. Never delete or overwrite another branch's Pre-release. The stable `latest` Release and any number of branch Pre-releases may coexist.
-- Pull requests run tests/build validation only and must not publish Release assets. Open completed feature PRs against the repository's configured default branch. Merging causes a default-branch push, which refreshes `latest`.
-- Serialize publishing runs for the same branch because they update the same rolling tag; different branches may publish independently. Pull request validation uses separate concurrency groups.
-- Do not create permanent version tags or separate Releases for individual commits. Do not upload user-facing APKs as Actions Artifacts.
-- Give the user the direct GitHub Release download URL, not an Actions Artifact URL. Actions runs remain useful for logs and verification.
-- When copying the workflow into a project, adjust its Gradle tasks, APK output path, and signing configuration. Do not add a hardcoded default-branch name; read the configured default branch from GitHub repository metadata (for example, `gh api "repos/$GITHUB_REPOSITORY" --jq '.default_branch'`). Keep Releases mutable because the workflow moves tags and deletes/recreates Releases. Read `docs/RELEASE_WORKFLOW.md` and `docs/RELEASE_SIGNING.md`.
+- Every successful `push` commit build in `.github/workflows/android-build.yml` must create a **new** GitHub Release with a unique version tag (for example `v<versionName>` on the default branch, or `v<versionName>-<branch-slug>-<short-sha>` as a Pre-release on non-default branches) so Obtainium and release clients detect each new build.
+- Do not overwrite or recreate a single `latest` tag in place.
+- Pull requests run tests/build validation only and must not publish Release assets.
+- A separate workflow (`.github/workflows/cleanup-releases.yml`) runs after release builds and deletes old releases and their tags, keeping only the newest 3 published releases.
+- Do not upload user-facing APKs as Actions Artifacts; attach the signed APK to the GitHub Release. Read `docs/RELEASE_WORKFLOW.md` and `docs/RELEASE_SIGNING.md`.
 
 ## Automatic Android versioning
 

@@ -1,0 +1,221 @@
+name: Android Build & Release
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  APP_VERSION_BASE: '1.0'
+  # The run at this number produces APP_VERSION_BASE.0.
+  APP_VERSION_RUN_START: '1'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest
+
+      - name: Configure release signing
+        if: github.event_name != 'pull_request'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/android-release-key.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            chmod 600 "$KEYSTORE_PATH"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
+              echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Using repository release signing secrets."
+          elif [[ -f "debug.keystore.base64" ]]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/debug.keystore"
+            base64 --decode < debug.keystore.base64 > "$KEYSTORE_PATH"
+            chmod 600 "$KEYSTORE_PATH"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
+              echo "ANDROID_KEYSTORE_PASSWORD=android"
+              echo "ANDROID_KEY_ALIAS=androiddebugkey"
+              echo "ANDROID_KEY_PASSWORD=android"
+            } >> "$GITHUB_ENV"
+            echo "::notice::ANDROID_KEYSTORE_* secrets are not set; signing release APK with repository debug.keystore.base64."
+          else
+            echo "::error::Missing ANDROID_KEYSTORE_* secrets and debug.keystore.base64 fallback."
+            exit 1
+          fi
+
+      - name: Build APK with automatic version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$RUN_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Invalid GitHub Actions run number: $RUN_NUMBER"
+            exit 1
+          fi
+
+          PATCH_NUMBER=$((RUN_NUMBER - APP_VERSION_RUN_START))
+          if (( PATCH_NUMBER < 0 )); then
+            echo "::error::GitHub Actions run number $RUN_NUMBER is before APP_VERSION_RUN_START=$APP_VERSION_RUN_START."
+            exit 1
+          fi
+
+          VERSION_NAME="${APP_VERSION_BASE}.${PATCH_NUMBER}"
+          echo "App version: $VERSION_NAME (versionCode $RUN_NUMBER)"
+          echo "App version: **$VERSION_NAME** (versionCode \`$RUN_NUMBER\`)" >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            gradle :app:assembleDebug -PappVersionCode="$RUN_NUMBER" -PappVersionName="$VERSION_NAME"
+          else
+            gradle :app:assembleRelease -PappVersionCode="$RUN_NUMBER" -PappVersionName="$VERSION_NAME"
+          fi
+
+      - name: Publish new GitHub Release
+        id: publish
+        if: success() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          BRANCH_NAME: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DEFAULT_BRANCH="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.default_branch')"
+          if [[ -z "$DEFAULT_BRANCH" ]]; then
+            echo "::error::Could not determine the repository default branch from GitHub repository metadata."
+            exit 1
+          fi
+
+          APK="$(find app/build/outputs/apk/release -name '*.apk' -type f -print -quit)"
+          if [[ -z "$APK" || ! -f "$APK" ]]; then
+            echo "::error::No release APK found under app/build/outputs/apk/release/"
+            exit 1
+          fi
+
+          PATCH_NUMBER=$((GITHUB_RUN_NUMBER - APP_VERSION_RUN_START))
+          VERSION_NAME="${APP_VERSION_BASE}.${PATCH_NUMBER}"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+
+          if [[ "$BRANCH_NAME" == "$DEFAULT_BRANCH" ]]; then
+            BASE_TAG="v${VERSION_NAME}"
+            RELEASE_TITLE="CuM v${VERSION_NAME}"
+            RELEASE_CHANNEL="Stable / ${DEFAULT_BRANCH}"
+            PRERELEASE=false
+          else
+            BRANCH_SLUG="$(printf '%s' "$BRANCH_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
+            if [[ -z "$BRANCH_SLUG" ]]; then
+              BRANCH_SLUG="branch"
+            fi
+            BRANCH_SLUG="${BRANCH_SLUG:0:32}"
+            BASE_TAG="v${VERSION_NAME}-${BRANCH_SLUG}-${SHORT_SHA}"
+            RELEASE_TITLE="CuM v${VERSION_NAME} (${BRANCH_NAME})"
+            RELEASE_CHANNEL="Preview / ${BRANCH_NAME}"
+            PRERELEASE=true
+          fi
+
+          TAG="$BASE_TAG"
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            TAG="${BASE_TAG}-${SHORT_SHA}"
+          fi
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            TAG="${BASE_TAG}-${GITHUB_RUN_ID}"
+          fi
+
+          COMMIT_SUBJECT="$(git log -1 --pretty=%s "$GITHUB_SHA" 2>/dev/null || echo 'Commit build')"
+          ASSET_NAME="CuM-v${VERSION_NAME}.apk"
+
+          NOTES="$(printf 'Channel: %s\nVersion: %s (versionCode %s)\nCommit: %s (%s)\nBranch: %s\nBuild: #%s\n' \
+            "$RELEASE_CHANNEL" \
+            "$VERSION_NAME" \
+            "$GITHUB_RUN_NUMBER" \
+            "$GITHUB_SHA" \
+            "$COMMIT_SUBJECT" \
+            "$BRANCH_NAME" \
+            "$GITHUB_RUN_NUMBER")"
+
+          CREATE_ARGS=(
+            --repo "$GITHUB_REPOSITORY"
+            --target "$GITHUB_SHA"
+            --title "$RELEASE_TITLE"
+            --notes "$NOTES"
+          )
+          if [[ "$PRERELEASE" == "true" ]]; then
+            CREATE_ARGS+=(--prerelease --latest=false)
+          else
+            CREATE_ARGS+=(--latest)
+          fi
+
+          gh release create "$TAG" "${APK}#${ASSET_NAME}" "${CREATE_ARGS[@]}"
+
+          ASSET_EXISTS="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq "[.assets[].name] | index(\"${ASSET_NAME}\") != null")"
+          if [[ "$ASSET_EXISTS" != "true" ]]; then
+            echo "::error::Created Release $TAG is missing $ASSET_NAME"
+            exit 1
+          fi
+
+          PUBLISHED_AT="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json publishedAt --jq '.publishedAt')"
+          RELEASE_URL="https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+
+          {
+            echo "tag=$TAG"
+            echo "release_url=$RELEASE_URL"
+            echo "published_at=$PUBLISHED_AT"
+            echo "version_name=$VERSION_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Created $RELEASE_CHANNEL Release: $TAG ($GITHUB_SHA) -> $RELEASE_URL"
+
+      - name: Add Release link to build summary
+        if: success() && github.event_name != 'pull_request'
+        env:
+          RELEASE_URL: ${{ steps.publish.outputs.release_url }}
+          TAG: ${{ steps.publish.outputs.tag }}
+          PUBLISHED_AT: ${{ steps.publish.outputs.published_at }}
+          VERSION_NAME: ${{ steps.publish.outputs.version_name }}
+        run: |
+          {
+            echo ""
+            echo "Release: [$TAG]($RELEASE_URL)"
+            echo "App version: **$VERSION_NAME**"
+            echo "Published at: $PUBLISHED_AT"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -74,7 +74,9 @@ CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (
 ├── gradle.properties
 ├── metadata.json
 ├── scripts/bootstrap-references.sh
-├── .github/workflows/android-build.yml.example
+├── .github/workflows/
+│   ├── android-build.yml
+│   └── cleanup-releases.yml
 ├── .gitmodules
 ├── AGENTS.md
 ├── ARCHITECTURE.md
