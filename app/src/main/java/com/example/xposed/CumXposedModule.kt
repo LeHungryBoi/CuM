@@ -152,13 +152,20 @@ class CumXposedModule : XposedModule() {
             "com.android.server.input.PointerEventDispatcher"
         ).firstNotNullOfOrNull { name ->
             runCatching { classLoader.loadClass(name) }.getOrNull()
-        } ?: return false
+        } ?: run {
+            log(Log.ERROR, TAG, "PointerEventDispatcher class not found in system_server")
+            return false
+        }
 
         val onInputMethod = dispatcherCls.declaredMethods.firstOrNull { method ->
             method.name == "onInputEvent" &&
                 method.parameterTypes.size == 1 &&
                 InputEvent::class.java.isAssignableFrom(method.parameterTypes[0])
-        } ?: return false
+        } ?: run {
+            val names = dispatcherCls.declaredMethods.map { it.name }.distinct().sorted().joinToString()
+            log(Log.ERROR, TAG, "No compatible PointerEventDispatcher.onInputEvent method; available methods=$names")
+            return false
+        }
 
         return runCatching {
             hook(onInputMethod)
