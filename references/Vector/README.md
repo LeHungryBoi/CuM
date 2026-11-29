@@ -20,7 +20,7 @@ Vector's own README says its modern API is supplied through two source submodule
 
 ## CuM compatibility baseline
 
-**Current target: Vector 2.2 or newer, libxposed API 102, libxposed service 102.**
+**Current target: Vector 2.2 or newer, libxposed API 102, libxposed service 102, Android 17 compileSdk 37.**
 
 | Component | CuM integration |
 |---|---|
@@ -28,10 +28,11 @@ Vector's own README says its modern API is supplied through two source submodule
 | `io.github.libxposed:api` | 102.0.0, `compileOnly` |
 | `io.github.libxposed:service` | 102.0.0, `implementation` |
 | `META-INF/xposed/module.prop` | `minApiVersion=102`, `targetApiVersion=102` |
+| Android compile SDK | 37 (required by libxposed service 102 AAR metadata) |
 | Entry point | `com.example.xposed.CumXposedModule` |
 | Required scopes | `android`, `com.android.systemui`, `com.aistudio.cumlauncher.vkmqrx` |
 
-Vector 2.2 introduced libxposed API 102. API 102 adds module hot-reload facilities and changes the compatibility boundary: modules targeting API 102 or newer must not call legacy `de.robv.android.xposed` APIs. CuM uses `io.github.libxposed.api.XposedModule` and does not call the legacy API.
+Vector 2.2 introduced libxposed API 102. The API 102 service AAR requires consumers to compile against Android API 37 or newer; CuM sets `compileSdk = 37` while keeping `targetSdk = 36` for now, so this build-tool requirement does not silently opt the app into Android 17 runtime behavior. API 102 adds module hot-reload facilities and changes the compatibility boundary: modules targeting API 102 or newer must not call legacy `de.robv.android.xposed` APIs. CuM uses `io.github.libxposed.api.XposedModule` and does not call the legacy API.
 
 CuM deliberately does **not** set `autoHotReload=true` yet. API 102 hot reload requires correct `onHotReloading` / `onHotReloaded` handling and hook reinstallation. Advertising that capability before CuM implements and tests it would create another fake green checkmark.
 
