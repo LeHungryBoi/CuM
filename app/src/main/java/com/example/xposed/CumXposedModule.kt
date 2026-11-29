@@ -41,7 +41,6 @@ class CumXposedModule : XposedModule() {
         super.onSystemServerStarting(param)
         log(Log.INFO, TAG, "CuM system_server starting framework=$frameworkName api=$apiVersion")
         moduleRef = this
-        syncSettings(this)
         registerPrefsListener(this)
         ensureWorkerHandler()
 
@@ -63,7 +62,6 @@ class CumXposedModule : XposedModule() {
             VectorBridgeContract.APP_PACKAGE -> installSelfHookProbe(param.classLoader)
             "com.android.systemui" -> {
                 moduleRef = this
-                syncSettings(this)
                 registerPrefsListener(this)
                 ensureWorkerHandler()
                 installSystemUiEdgeSuppression(param.classLoader)
@@ -128,6 +126,10 @@ class CumXposedModule : XposedModule() {
             VectorBridgeContract.PROBE_SYSTEM_SERVER -> PackageManager.PERMISSION_GRANTED
             VectorBridgeContract.PROBE_INPUT_HOOK -> {
                 if (inputHookInstalled) PackageManager.PERMISSION_GRANTED
+                else PackageManager.PERMISSION_DENIED
+            }
+            VectorBridgeContract.PROBE_REMOTE_PREFS_READY -> {
+                if (remotePrefsReady) PackageManager.PERMISSION_GRANTED
                 else PackageManager.PERMISSION_DENIED
             }
             VectorBridgeContract.EXEC_SYSTEM_BACK -> {
@@ -340,6 +342,21 @@ class CumXposedModule : XposedModule() {
         private var systemUiHookInstalled = false
 
         @Volatile
+        private var remotePrefs: SharedPreferences? = null
+
+        @Volatile
+        private var remotePrefsReady = false
+
+        @Volatile
+        private var prefsListenerRegistered = false
+
+        @Volatile
+        private var remotePrefsRetryScheduled = false
+
+        private val remotePrefsRetryLock = Any()
+        private const val REMOTE_PREFS_RETRY_DELAY_MS = 5_000L
+
+        @Volatile
         private var systemUiReceiverRegistered = false
 
         @Volatile
@@ -360,17 +377,39 @@ class CumXposedModule : XposedModule() {
         }
 
         private fun registerPrefsListener(module: CumXposedModule) {
-            runCatching {
-                val prefs = module.getRemotePreferences(VectorBridgeContract.BRIDGE_PREFS_NAME)
-                prefs.registerOnSharedPreferenceChangeListener { _, _ ->
-                    syncSettings(module)
-                }
+            val prefs = runCatching {
+                module.getRemotePreferences(VectorBridgeContract.BRIDGE_PREFS_NAME)
+            }.onFailure { err ->
+                module.log(Log.WARN, TAG, "RemotePreferences service is not ready; retry scheduled", err)
+                scheduleRemotePrefsRetry(module)
+            }.getOrNull() ?: return
+
+            if (remotePrefs !== prefs) {
+                remotePrefs = prefs
+                prefsListenerRegistered = false
             }
+
+            if (!prefsListenerRegistered) {
+                val listenerRegistration = runCatching {
+                    prefs.registerOnSharedPreferenceChangeListener { _, _ ->
+                        syncSettings(module)
+                    }
+                }
+                if (listenerRegistration.isFailure) {
+                    module.log(Log.WARN, TAG, "Unable to register RemotePreferences listener; retry scheduled", listenerRegistration.exceptionOrNull())
+                    scheduleRemotePrefsRetry(module)
+                    return
+                }
+                prefsListenerRegistered = true
+            }
+
+            syncSettings(module)
         }
 
         private fun syncSettings(module: CumXposedModule) {
-            runCatching {
-                val prefs: SharedPreferences = module.getRemotePreferences(VectorBridgeContract.BRIDGE_PREFS_NAME)
+            val result = runCatching {
+                val prefs: SharedPreferences = remotePrefs
+                    ?: module.getRemotePreferences(VectorBridgeContract.BRIDGE_PREFS_NAME).also { remotePrefs = it }
                 val ctx = resolveProcessContext()
                 val currentBootCount = if (ctx != null) {
                     runCatching {
@@ -407,6 +446,29 @@ class CumXposedModule : XposedModule() {
                     bottomEdgeAction = parseAction(prefs.getString(VectorBridgeContract.KEY_BOTTOM_ACTION, null), SystemGestureAction.CUM_VERTICAL_RECENTS)
                 )
             }
+
+            if (result.isSuccess) {
+                remotePrefsReady = true
+            } else {
+                remotePrefsReady = false
+                currentSettings = currentSettings.copy(hookEnabled = false)
+                module.log(Log.WARN, TAG, "RemotePreferences read failed; gesture interception forced off and retry scheduled", result.exceptionOrNull())
+                scheduleRemotePrefsRetry(module)
+            }
+        }
+
+        private fun scheduleRemotePrefsRetry(module: CumXposedModule) {
+            val handler = workerHandler ?: return
+            synchronized(remotePrefsRetryLock) {
+                if (remotePrefsReady || remotePrefsRetryScheduled) return
+                remotePrefsRetryScheduled = true
+            }
+            handler.postDelayed({
+                synchronized(remotePrefsRetryLock) {
+                    remotePrefsRetryScheduled = false
+                }
+                if (!remotePrefsReady) registerPrefsListener(module)
+            }, REMOTE_PREFS_RETRY_DELAY_MS)
         }
 
         private fun parseAction(raw: String?, fallback: SystemGestureAction): SystemGestureAction {
