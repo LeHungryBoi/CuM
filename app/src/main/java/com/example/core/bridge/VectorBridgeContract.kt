@@ -32,6 +32,8 @@ object VectorBridgeContract {
 
     // RemotePreferences keys (written by app via XposedService, read by system_server & SystemUI)
     const val KEY_HOOK_ENABLED = "hook_enabled"
+    const val KEY_ARMED_BOOT_COUNT = "armed_boot_count"
+    const val KEY_ARMED_WALL_TIME_MS = "armed_wall_time_ms"
     const val KEY_DISABLE_NATIVE_EDGE_BACK = "disable_native_edge_back"
     const val KEY_DISABLE_NATIVE_BOTTOM_NAV = "disable_native_bottom_nav"
     const val KEY_EDGE_ZONE_DP = "edge_zone_dp"
@@ -40,6 +42,21 @@ object VectorBridgeContract {
     const val KEY_LEFT_ACTION = "left_edge_action"
     const val KEY_RIGHT_ACTION = "right_edge_action"
     const val KEY_BOTTOM_ACTION = "bottom_edge_action"
+
+    fun isSessionArmedForBoot(
+        hookEnabled: Boolean,
+        armedBootCount: Int,
+        currentBootCount: Int,
+        armedWallTimeMs: Long,
+        currentBootWallTimeMs: Long
+    ): Boolean {
+        if (!hookEnabled) return false
+        if (armedWallTimeMs <= 0L) return false
+        if (currentBootCount > 0) {
+            return armedBootCount == currentBootCount
+        }
+        return currentBootWallTimeMs > 0L && armedWallTimeMs >= currentBootWallTimeMs
+    }
 }
 
 @Serializable
@@ -53,7 +70,7 @@ enum class SystemGestureAction(val label: String) {
 
 @Serializable
 data class SystemHookSettings(
-    val hookEnabled: Boolean = true,
+    val hookEnabled: Boolean = false,
     val disableNativeEdgeBack: Boolean = true,
     val disableNativeBottomNav: Boolean = false,
     val edgeZoneDp: Float = 26f,

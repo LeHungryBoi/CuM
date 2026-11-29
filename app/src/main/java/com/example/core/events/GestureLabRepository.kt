@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -21,6 +23,8 @@ class GestureLabRepository(private val context: Context) {
         val DAMPING_RATIO = floatPreferencesKey("damping_ratio")
         val SHOW_HUD = booleanPreferencesKey("show_hud")
         val FLOATING_OVERLAY_ENABLED = booleanPreferencesKey("floating_overlay_enabled")
+        val OVERLAY_ARMED_BOOT_COUNT = intPreferencesKey("overlay_armed_boot_count")
+        val OVERLAY_ARMED_WALL_MS = longPreferencesKey("overlay_armed_wall_ms")
         val IN_APP_RESCUE_PILL_ENABLED = booleanPreferencesKey("in_app_rescue_pill_enabled")
     }
 
@@ -32,6 +36,8 @@ class GestureLabRepository(private val context: Context) {
             transitionDampingRatio = prefs[Keys.DAMPING_RATIO] ?: 0.82f,
             showTelemetryHud = prefs[Keys.SHOW_HUD] ?: false,
             floatingOverlayEnabled = prefs[Keys.FLOATING_OVERLAY_ENABLED] ?: false,
+            overlayArmedBootCount = prefs[Keys.OVERLAY_ARMED_BOOT_COUNT] ?: -1,
+            overlayArmedWallTimeMs = prefs[Keys.OVERLAY_ARMED_WALL_MS] ?: 0L,
             inAppRescuePillEnabled = prefs[Keys.IN_APP_RESCUE_PILL_ENABLED] ?: true
         )
     }
@@ -45,6 +51,8 @@ class GestureLabRepository(private val context: Context) {
                 transitionDampingRatio = prefs[Keys.DAMPING_RATIO] ?: 0.82f,
                 showTelemetryHud = prefs[Keys.SHOW_HUD] ?: false,
                 floatingOverlayEnabled = prefs[Keys.FLOATING_OVERLAY_ENABLED] ?: false,
+                overlayArmedBootCount = prefs[Keys.OVERLAY_ARMED_BOOT_COUNT] ?: -1,
+                overlayArmedWallTimeMs = prefs[Keys.OVERLAY_ARMED_WALL_MS] ?: 0L,
                 inAppRescuePillEnabled = prefs[Keys.IN_APP_RESCUE_PILL_ENABLED] ?: true
             )
             val next = transform(current)
@@ -54,6 +62,8 @@ class GestureLabRepository(private val context: Context) {
             prefs[Keys.DAMPING_RATIO] = next.transitionDampingRatio.coerceIn(0.45f, 1.0f)
             prefs[Keys.SHOW_HUD] = next.showTelemetryHud
             prefs[Keys.FLOATING_OVERLAY_ENABLED] = next.floatingOverlayEnabled
+            prefs[Keys.OVERLAY_ARMED_BOOT_COUNT] = next.overlayArmedBootCount
+            prefs[Keys.OVERLAY_ARMED_WALL_MS] = next.overlayArmedWallTimeMs
             prefs[Keys.IN_APP_RESCUE_PILL_ENABLED] = next.inAppRescuePillEnabled
         }
     }

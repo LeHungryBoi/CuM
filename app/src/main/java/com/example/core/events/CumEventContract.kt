@@ -54,6 +54,8 @@ data class GestureLabConfig(
     val transitionDampingRatio: Float = 0.82f,
     val showTelemetryHud: Boolean = false,
     val floatingOverlayEnabled: Boolean = false,
+    val overlayArmedBootCount: Int = -1,
+    val overlayArmedWallTimeMs: Long = 0L,
     val inAppRescuePillEnabled: Boolean = true
 )
 

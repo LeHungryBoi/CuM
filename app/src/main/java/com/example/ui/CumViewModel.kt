@@ -2,6 +2,8 @@ package com.example.ui
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
+import android.provider.Settings
 import android.view.View
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
@@ -13,6 +15,7 @@ import com.example.core.backup.CumBackupManager
 import com.example.core.bridge.SystemGestureAction
 import com.example.core.bridge.SystemHookSettings
 import com.example.core.bridge.VectorBridgeClient
+import com.example.core.bridge.VectorBridgeContract
 import com.example.core.bridge.VectorServiceStatus
 import com.example.core.events.CumEventBus
 import com.example.core.events.CumEventRecord
@@ -99,7 +102,17 @@ class CumViewModel(application: Application) : AndroidViewModel(application) {
             recentsRepo.initialize()
             refreshDefaultHomeStatus()
             val cfg = gestureLabRepo.config.first()
-            refreshOverlayStatus(autoStartIfEnabled = cfg.floatingOverlayEnabled)
+            val overlayArmedThisBoot = isOverlayArmedThisBoot(cfg)
+            if (cfg.floatingOverlayEnabled && !overlayArmedThisBoot) {
+                gestureLabRepo.updateConfig {
+                    it.copy(
+                        floatingOverlayEnabled = false,
+                        overlayArmedBootCount = -1,
+                        overlayArmedWallTimeMs = 0L
+                    )
+                }
+            }
+            refreshOverlayStatus(autoStartIfEnabled = overlayArmedThisBoot)
             vectorBridge.runVerificationProbe()
             _isInitializing.value = false
         }
@@ -146,7 +159,27 @@ class CumViewModel(application: Application) : AndroidViewModel(application) {
         _pendingRoute.value = null
     }
 
-    fun refreshOverlayStatus(autoStartIfEnabled: Boolean = gestureConfig.value.floatingOverlayEnabled) {
+    private fun currentBootCount(): Int {
+        return runCatching {
+            Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        }.getOrDefault(-1)
+    }
+
+    private fun currentBootWallTimeMs(): Long {
+        return (System.currentTimeMillis() - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+    }
+
+    private fun isOverlayArmedThisBoot(cfg: GestureLabConfig): Boolean {
+        return VectorBridgeContract.isSessionArmedForBoot(
+            hookEnabled = cfg.floatingOverlayEnabled,
+            armedBootCount = cfg.overlayArmedBootCount,
+            currentBootCount = currentBootCount(),
+            armedWallTimeMs = cfg.overlayArmedWallTimeMs,
+            currentBootWallTimeMs = currentBootWallTimeMs()
+        )
+    }
+
+    fun refreshOverlayStatus(autoStartIfEnabled: Boolean = isOverlayArmedThisBoot(gestureConfig.value)) {
         val granted = FloatingRescueService.hasOverlayPermission(app)
         _hasOverlayPermission.value = granted
         if (granted && autoStartIfEnabled && !FloatingRescueService.isRunning.value) {
@@ -155,8 +188,16 @@ class CumViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setFloatingOverlayEnabled(enabled: Boolean) {
+        val bootCount = if (enabled) currentBootCount() else -1
+        val armedWall = if (enabled) System.currentTimeMillis() else 0L
         viewModelScope.launch {
-            gestureLabRepo.updateConfig { it.copy(floatingOverlayEnabled = enabled) }
+            gestureLabRepo.updateConfig {
+                it.copy(
+                    floatingOverlayEnabled = enabled,
+                    overlayArmedBootCount = bootCount,
+                    overlayArmedWallTimeMs = armedWall
+                )
+            }
         }
         val granted = FloatingRescueService.hasOverlayPermission(app)
         _hasOverlayPermission.value = granted

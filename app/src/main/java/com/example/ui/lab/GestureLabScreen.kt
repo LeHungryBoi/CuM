@@ -403,14 +403,18 @@ fun GestureLabScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Synced live via RemotePreferences to system_server & SystemUI.",
+                    text = if (systemHookSettings.hookEnabled) {
+                        "ARMED FOR THIS BOOT — synced live via RemotePreferences. Automatically resets to OFF after any reboot or power cycle."
+                    } else {
+                        "DISARMED ON STARTUP (Stock Navigation Safe) — requires manual activation each boot."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (systemHookSettings.hookEnabled) MaterialTheme.colorScheme.primary else Color(0xFFFBBF24)
                 )
 
                 HookSwitchRow(
-                    title = "Enable CuM System Gesture Hook",
-                    subtitle = "Intercept edge & bottom swipes globally in system_server",
+                    title = "Enable CuM System Gesture Hook (This Boot Only)",
+                    subtitle = "Intercept edge & bottom swipes globally; automatically disarms on reboot",
                     checked = systemHookSettings.hookEnabled,
                     onCheckedChange = { enabled ->
                         onUpdateSystemHookSettings { it.copy(hookEnabled = enabled) }

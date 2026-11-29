@@ -134,7 +134,13 @@ class FloatingRescueService : Service() {
             }
             ACTION_STOP_OVERLAY -> {
                 serviceScope.launch {
-                    gestureLabRepo.updateConfig { it.copy(floatingOverlayEnabled = false) }
+                    gestureLabRepo.updateConfig {
+                        it.copy(
+                            floatingOverlayEnabled = false,
+                            overlayArmedBootCount = -1,
+                            overlayArmedWallTimeMs = 0L
+                        )
+                    }
                     stopSelf()
                 }
             }
@@ -515,7 +521,13 @@ class FloatingRescueService : Service() {
         }
         val hideBtn = createChipButton("Hide Overlay", "#1E293B", "#94A3B8") {
             serviceScope.launch {
-                gestureLabRepo.updateConfig { it.copy(floatingOverlayEnabled = false) }
+                gestureLabRepo.updateConfig {
+                    it.copy(
+                        floatingOverlayEnabled = false,
+                        overlayArmedBootCount = -1,
+                        overlayArmedWallTimeMs = 0L
+                    )
+                }
                 stopSelf()
             }
         }.apply {

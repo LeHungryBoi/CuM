@@ -14,6 +14,7 @@ import com.example.core.wallpaper.PagedWallpaperState
 import com.example.core.wallpaper.WallpaperBlendMode
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -79,8 +80,11 @@ class CumCoreModelsTest {
     }
 
     @Test
-    fun `vector bridge defaults enable native edge suppression and round-trip cleanly`() {
+    fun `vector bridge defaults start disarmed and round-trip cleanly`() {
         val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+        val defaultSettings = SystemHookSettings()
+        assertFalse(defaultSettings.hookEnabled)
+
         val settings = SystemHookSettings(
             hookEnabled = true,
             disableNativeEdgeBack = true,
@@ -96,5 +100,52 @@ class CumCoreModelsTest {
         assertEquals(settings, decoded)
         assertTrue(VectorBridgeContract.PROBE_SYSTEM_SERVER.startsWith(VectorBridgeContract.APP_PACKAGE))
         assertTrue(VectorBridgeContract.EXEC_SYSTEM_BACK.startsWith(VectorBridgeContract.APP_PACKAGE))
+    }
+
+    @Test
+    fun `boot-session guard automatically disarms hooks from previous boot after power cycle`() {
+        // Fresh startup / never armed
+        assertFalse(
+            VectorBridgeContract.isSessionArmedForBoot(
+                hookEnabled = false,
+                armedBootCount = -1,
+                currentBootCount = 42,
+                armedWallTimeMs = 0L,
+                currentBootWallTimeMs = 1_700_000_000_000L
+            )
+        )
+
+        // Left armed in boot 42, phone power-cycled into boot 43 -> MUST be disarmed
+        assertFalse(
+            VectorBridgeContract.isSessionArmedForBoot(
+                hookEnabled = true,
+                armedBootCount = 42,
+                currentBootCount = 43,
+                armedWallTimeMs = 1_700_000_050_000L,
+                currentBootWallTimeMs = 1_700_000_120_000L
+            )
+        )
+
+        // Fallback check when BOOT_COUNT unavailable: armed before current boot -> MUST be disarmed
+        assertFalse(
+            VectorBridgeContract.isSessionArmedForBoot(
+                hookEnabled = true,
+                armedBootCount = -1,
+                currentBootCount = -1,
+                armedWallTimeMs = 1_700_000_050_000L,
+                currentBootWallTimeMs = 1_700_000_120_000L
+            )
+        )
+
+        // Manually armed during boot 43 -> ACTIVE for current boot only
+        assertTrue(
+            VectorBridgeContract.isSessionArmedForBoot(
+                hookEnabled = true,
+                armedBootCount = 43,
+                currentBootCount = 43,
+                armedWallTimeMs = 1_700_000_140_000L,
+                currentBootWallTimeMs = 1_700_000_120_000L
+            )
+        )
     }
 }

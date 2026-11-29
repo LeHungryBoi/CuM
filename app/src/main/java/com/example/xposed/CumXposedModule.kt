@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.InputDevice
 import android.view.InputEvent
@@ -365,8 +366,32 @@ class CumXposedModule : XposedModule() {
         private fun syncSettings(module: CumXposedModule) {
             runCatching {
                 val prefs: SharedPreferences = module.getRemotePreferences(VectorBridgeContract.BRIDGE_PREFS_NAME)
+                val ctx = resolveProcessContext()
+                val currentBootCount = if (ctx != null) {
+                    runCatching {
+                        Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, -1)
+                    }.getOrDefault(-1)
+                } else {
+                    -1
+                }
+                val currentBootWallMs = (System.currentTimeMillis() - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+                val rawHookEnabled = prefs.getBoolean(VectorBridgeContract.KEY_HOOK_ENABLED, false)
+                val armedBootCount = prefs.getInt(VectorBridgeContract.KEY_ARMED_BOOT_COUNT, -1)
+                val armedWallMs = prefs.getLong(VectorBridgeContract.KEY_ARMED_WALL_TIME_MS, 0L)
+                val effectiveHookEnabled = if (ctx == null) {
+                    // Fail closed during early system_server boot before Context is ready
+                    false
+                } else {
+                    VectorBridgeContract.isSessionArmedForBoot(
+                        hookEnabled = rawHookEnabled,
+                        armedBootCount = armedBootCount,
+                        currentBootCount = currentBootCount,
+                        armedWallTimeMs = armedWallMs,
+                        currentBootWallTimeMs = currentBootWallMs
+                    )
+                }
                 currentSettings = SystemHookSettings(
-                    hookEnabled = prefs.getBoolean(VectorBridgeContract.KEY_HOOK_ENABLED, true),
+                    hookEnabled = effectiveHookEnabled,
                     disableNativeEdgeBack = prefs.getBoolean(VectorBridgeContract.KEY_DISABLE_NATIVE_EDGE_BACK, true),
                     disableNativeBottomNav = prefs.getBoolean(VectorBridgeContract.KEY_DISABLE_NATIVE_BOTTOM_NAV, false),
                     edgeZoneDp = prefs.getFloat(VectorBridgeContract.KEY_EDGE_ZONE_DP, 26f),

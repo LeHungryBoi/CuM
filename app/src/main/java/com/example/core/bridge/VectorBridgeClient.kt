@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
@@ -35,6 +37,11 @@ class VectorBridgeClient(private val context: Context) {
         if (listenerRegistered) return
         listenerRegistered = true
 
+        // Always disarm any stale armed state leftover from a previous boot
+        val sanitizedLocal = readSettingsFrom(localFallbackPrefs)
+        _hookSettings.value = sanitizedLocal
+        writeSettingsTo(localFallbackPrefs, sanitizedLocal)
+
         runCatching {
             XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
                 override fun onServiceBind(service: XposedService) {
@@ -45,13 +52,16 @@ class VectorBridgeClient(private val context: Context) {
                     remotePrefs = prefs
 
                     if (prefs != null) {
-                        val currentLocal = _hookSettings.value
                         if (!prefs.contains(VectorBridgeContract.KEY_HOOK_ENABLED)) {
-                            writeSettingsTo(prefs, currentLocal)
+                            writeSettingsTo(prefs, _hookSettings.value)
                         } else {
                             val synced = readSettingsFrom(prefs)
                             _hookSettings.value = synced
                             writeSettingsTo(localFallbackPrefs, synced)
+                            // Ensure stale RemotePreferences from last boot is explicitly disarmed
+                            if (!synced.hookEnabled && prefs.getBoolean(VectorBridgeContract.KEY_HOOK_ENABLED, false)) {
+                                writeSettingsTo(prefs, synced)
+                            }
                         }
                     }
 
@@ -213,9 +223,29 @@ class VectorBridgeClient(private val context: Context) {
         remotePrefs?.let { writeSettingsTo(it, next) }
     }
 
+    private fun currentBootCount(): Int {
+        return runCatching {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        }.getOrDefault(-1)
+    }
+
+    private fun currentBootWallTimeMs(): Long {
+        return (System.currentTimeMillis() - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+    }
+
     private fun readSettingsFrom(prefs: SharedPreferences): SystemHookSettings {
+        val rawEnabled = prefs.getBoolean(VectorBridgeContract.KEY_HOOK_ENABLED, false)
+        val armedBootCount = prefs.getInt(VectorBridgeContract.KEY_ARMED_BOOT_COUNT, -1)
+        val armedWallMs = prefs.getLong(VectorBridgeContract.KEY_ARMED_WALL_TIME_MS, 0L)
+        val armedThisBoot = VectorBridgeContract.isSessionArmedForBoot(
+            hookEnabled = rawEnabled,
+            armedBootCount = armedBootCount,
+            currentBootCount = currentBootCount(),
+            armedWallTimeMs = armedWallMs,
+            currentBootWallTimeMs = currentBootWallTimeMs()
+        )
         return SystemHookSettings(
-            hookEnabled = prefs.getBoolean(VectorBridgeContract.KEY_HOOK_ENABLED, true),
+            hookEnabled = armedThisBoot,
             disableNativeEdgeBack = prefs.getBoolean(VectorBridgeContract.KEY_DISABLE_NATIVE_EDGE_BACK, true),
             disableNativeBottomNav = prefs.getBoolean(VectorBridgeContract.KEY_DISABLE_NATIVE_BOTTOM_NAV, false),
             edgeZoneDp = prefs.getFloat(VectorBridgeContract.KEY_EDGE_ZONE_DP, 26f),
@@ -228,8 +258,12 @@ class VectorBridgeClient(private val context: Context) {
     }
 
     private fun writeSettingsTo(prefs: SharedPreferences, settings: SystemHookSettings) {
+        val bootCount = if (settings.hookEnabled) currentBootCount() else -1
+        val armedWall = if (settings.hookEnabled) System.currentTimeMillis() else 0L
         prefs.edit()
             .putBoolean(VectorBridgeContract.KEY_HOOK_ENABLED, settings.hookEnabled)
+            .putInt(VectorBridgeContract.KEY_ARMED_BOOT_COUNT, bootCount)
+            .putLong(VectorBridgeContract.KEY_ARMED_WALL_TIME_MS, armedWall)
             .putBoolean(VectorBridgeContract.KEY_DISABLE_NATIVE_EDGE_BACK, settings.disableNativeEdgeBack)
             .putBoolean(VectorBridgeContract.KEY_DISABLE_NATIVE_BOTTOM_NAV, settings.disableNativeBottomNav)
             .putFloat(VectorBridgeContract.KEY_EDGE_ZONE_DP, settings.edgeZoneDp)
