@@ -41,8 +41,8 @@ class CumXposedModule : XposedModule() {
         super.onSystemServerStarting(param)
         log(Log.INFO, TAG, "CuM system_server starting framework=$frameworkName api=$apiVersion")
         moduleRef = this
-        registerPrefsListener(this)
         ensureWorkerHandler()
+        registerPrefsListener(this)
 
         val cl = param.classLoader
         installPermissionProbeHooks(cl)
@@ -62,8 +62,8 @@ class CumXposedModule : XposedModule() {
             VectorBridgeContract.APP_PACKAGE -> installSelfHookProbe(param.classLoader)
             "com.android.systemui" -> {
                 moduleRef = this
-                registerPrefsListener(this)
                 ensureWorkerHandler()
+                registerPrefsListener(this)
                 installSystemUiEdgeSuppression(param.classLoader)
             }
         }
