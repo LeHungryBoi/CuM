@@ -74,7 +74,7 @@ internal class InputFilterBridge(
         val sendInputEvent = hostClass.getMethod(
             "sendInputEvent",
             InputEvent::class.java,
-            Int::class.javaPrimitiveType
+            Int::class.javaPrimitiveType!!
         )
         val binder = Binder()
 
