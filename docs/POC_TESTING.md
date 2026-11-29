@@ -6,7 +6,7 @@ This is a narrowly scoped LSPosed proof of concept. It is not the CuM Launcher, 
 
 First test target: OnePlus Ace 6T running DerpFest Android 17, with an LSPosed-compatible framework.
 
-The module uses the legacy Xposed API 82 entry format and is scoped to the package named `android` (System Framework / system_server).
+The module uses the legacy Xposed API 82 entry format. Its legacy metadata names system_server as `android`; in LSPosed Manager, select **System Framework** (sometimes displayed as `system`), not the separate Android system-dialog process. See [LSPosed setup and troubleshooting](LSPOSED.md).
 
 ## Install and activate
 
