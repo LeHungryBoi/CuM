@@ -17,6 +17,7 @@ data class VectorServiceStatus(
     val selfHookInjected: Boolean = false,
     val systemServerHookActive: Boolean = false,
     val inputHookActive: Boolean = false,
+    val remotePreferencesReady: Boolean = false,
     val systemUiHookActive: Boolean = false,
     val systemUiDetail: String = "Awaiting SystemUI heartbeat",
     val lastVerifiedMillis: Long? = null,
