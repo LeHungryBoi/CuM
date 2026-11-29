@@ -55,6 +55,7 @@ The repositories under `references/` are Git submodules used as read-only resear
 - Do not run `git submodule update --remote` automatically. Submodule commits are intentionally pinned by the main repository.
 - Only update a submodule pointer when the task explicitly includes reviewing/updating that upstream reference. Inspect the resulting commit and update `docs/PROJECT_DESIGN.md` if the reference's role, license, or compatibility assumptions change.
 - Cite the exact upstream repository and source file/path when using a reference to justify an implementation.
+- `references/Vector/README.md` is a tracked documentation index, not a submodule. Keep it aligned with the Vector release, libxposed API/service versions, and the current module metadata.
 - Check the upstream license and notices before copying, adapting, linking, or distributing its code. Current references include GPL-3.0 and AGPL-3.0 projects; do not assume their code can be copied without license consequences.
 - Never introduce QuickSwitch as a dependency or required integration path. It is a rejected/unmaintained approach for this project.
 
@@ -70,6 +71,8 @@ For an existing clone, run the bootstrap script above. GitHub Actions checkout s
 
 - Respect Android lifecycle, background execution limits, permissions, and API-level differences.
 - Treat root, Shizuku, Accessibility, LSPosed/Xposed, hidden APIs, and privileged permissions as separate integration mechanisms. Do not conflate their capabilities.
+- The libxposed service provider may start before first user unlock. Keep Application initialization and service callbacks Direct-Boot safe; defer credential-protected storage until `UserManager.isUserUnlocked`.
+- The app process, `system_server`, and SystemUI have separate class loaders and static state. Never use a static field or permission probe in one process as proof of a hook in another process.
 - Do not assume root alone grants a supported way to control real task surfaces, system navigation, or the Recents provider.
 - Do not assume an ordinary application overlay is equivalent to a system UI or Recents surface.
 - Prefer narrow system-side hooks and keep product behavior/UI in CuM's own process where practical.
@@ -94,6 +97,8 @@ For an existing clone, run the bootstrap script above. GitHub Actions checkout s
 2. Run the most relevant unit tests and build tasks available.
 3. Update `ARCHITECTURE.md` to match the implementation and `docs/PROJECT_DESIGN.md` to match any confirmed design decision or changed direction.
 4. Check that submodule pointers, `.gitmodules`, bootstrap instructions, and reference documentation agree.
+5. For Vector changes, keep `libxposed` API/service dependency versions and `META-INF/xposed/module.prop` aligned; consult `references/Vector/README.md` and `docs/VECTOR_DEVICE_VALIDATION.md`.
+6. Never claim system_server or SystemUI hooks are device-verified unless the exact target device/ROM passed the on-device checklist.
 5. Report exact verification results and remaining limitations.
 
 ## Branches and per-commit GitHub Releases
