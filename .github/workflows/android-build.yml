@@ -50,31 +50,65 @@ jobs:
         run: |
           set -euo pipefail
 
+          export_signing_env() {
+            local path="$1" store_pass="$2" alias="$3" key_pass="$4"
+            chmod 600 "$path"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$path"
+              echo "ANDROID_KEYSTORE_PASSWORD=$store_pass"
+              echo "ANDROID_KEY_ALIAS=$alias"
+              echo "ANDROID_KEY_PASSWORD=$key_pass"
+            } >> "$GITHUB_ENV"
+          }
+
+          SIGNED_CONFIGURED=false
+
           if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
             KEYSTORE_PATH="$RUNNER_TEMP/android-release-key.jks"
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-            chmod 600 "$KEYSTORE_PATH"
-            {
-              echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
-              echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
-              echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
-              echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
-            echo "Using repository release signing secrets."
-          elif [[ -f "debug.keystore.base64" ]]; then
+            if printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH" 2>/dev/null \
+              && keytool -list -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+              export_signing_env "$KEYSTORE_PATH" "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_ALIAS" "$ANDROID_KEY_PASSWORD"
+              echo "Using repository release signing secrets."
+              SIGNED_CONFIGURED=true
+            else
+              echo "::warning::ANDROID_KEYSTORE_* secrets could not be decoded or verified; falling back."
+            fi
+          fi
+
+          if [[ "$SIGNED_CONFIGURED" != "true" && -f "debug.keystore.base64" ]]; then
             KEYSTORE_PATH="$RUNNER_TEMP/debug.keystore"
-            base64 --decode < debug.keystore.base64 > "$KEYSTORE_PATH"
-            chmod 600 "$KEYSTORE_PATH"
-            {
-              echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
-              echo "ANDROID_KEYSTORE_PASSWORD=android"
-              echo "ANDROID_KEY_ALIAS=androiddebugkey"
-              echo "ANDROID_KEY_PASSWORD=android"
-            } >> "$GITHUB_ENV"
-            echo "::notice::ANDROID_KEYSTORE_* secrets are not set; signing release APK with repository debug.keystore.base64."
-          else
-            echo "::error::Missing ANDROID_KEYSTORE_* secrets and debug.keystore.base64 fallback."
-            exit 1
+            if tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > "$KEYSTORE_PATH" 2>/dev/null \
+              && keytool -list -keystore "$KEYSTORE_PATH" -storepass "android" -alias "androiddebugkey" >/dev/null 2>&1; then
+              export_signing_env "$KEYSTORE_PATH" "android" "androiddebugkey" "android"
+              echo "::notice::No release signing secrets configured; using repository debug.keystore.base64."
+              SIGNED_CONFIGURED=true
+            fi
+          fi
+
+          if [[ "$SIGNED_CONFIGURED" != "true" && -f "debug.keystore" ]]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/debug.keystore"
+            cp debug.keystore "$KEYSTORE_PATH"
+            if keytool -list -keystore "$KEYSTORE_PATH" -storepass "android" -alias "androiddebugkey" >/dev/null 2>&1; then
+              export_signing_env "$KEYSTORE_PATH" "android" "androiddebugkey" "android"
+              echo "::notice::No release signing secrets configured; using repository debug.keystore."
+              SIGNED_CONFIGURED=true
+            fi
+          fi
+
+          if [[ "$SIGNED_CONFIGURED" != "true" ]]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/ci-generated.jks"
+            keytool -genkeypair -noprompt \
+              -keystore "$KEYSTORE_PATH" \
+              -storetype PKCS12 \
+              -storepass "android" \
+              -keypass "android" \
+              -alias "cumrelease" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=CuM CI, OU=Android, O=CuM, L=Unknown, S=Unknown, C=US"
+            export_signing_env "$KEYSTORE_PATH" "android" "cumrelease" "android"
+            echo "::notice::Generated temporary CI signing keystore automatically."
           fi
 
       - name: Build APK with automatic version

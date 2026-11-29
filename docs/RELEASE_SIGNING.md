@@ -22,7 +22,7 @@ base64 -w 0 release-key.jks
 
 Copy the base64 output directly into the `ANDROID_KEYSTORE_BASE64` secret. Do not paste it into issues, chat, source files, or build logs.
 
-When all four signing secrets are configured, `android-build.yml` decodes and signs the release APK with your release key. If those secrets are not yet configured, it falls back to `debug.keystore.base64` so commit builds still produce an installable, consistently signed APK. Pull requests build a debug APK for validation only and do not publish Releases. Every pushed branch commit creates a new GitHub Release (`v<versionName>` on the default branch, or a branch-scoped Pre-release on other branches), while `cleanup-releases.yml` retains only the newest 3 releases. See `docs/RELEASE_WORKFLOW.md` for the complete build and cleanup lifecycle.
+When all four signing secrets are configured, `android-build.yml` decodes and signs the release APK with your release key. If those secrets are not configured, it automatically falls back to `debug.keystore.base64` (or generates a signing keystore with `keytool` if needed) so commit builds never fail due to missing keys. Pull requests build a debug APK for validation only and do not publish Releases. Every pushed branch commit creates a new GitHub Release (`v<versionName>` on the default branch, or a branch-scoped Pre-release on other branches), while `cleanup-releases.yml` retains only the newest 3 releases. See `docs/RELEASE_WORKFLOW.md` for the complete build and cleanup lifecycle.
 
 ## Gradle signing configuration
 
