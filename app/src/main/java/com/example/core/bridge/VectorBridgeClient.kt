@@ -39,18 +39,25 @@ class VectorBridgeClient(private val context: Context) {
     private var listenerRegistered = false
 
     @Volatile
+    private var listenerRegistrationInProgress = false
+
+    @Volatile
     private var localSettingsLoaded = false
 
+    private val listenerLock = Any()
     private val settingsLock = Any()
 
     fun initialize() {
-        if (listenerRegistered) return
+        synchronized(listenerLock) {
+            if (listenerRegistered || listenerRegistrationInProgress) return
+            listenerRegistrationInProgress = true
+        }
 
         // Safe before first unlock: this is where Vector can deliver its service binder.
-        // Local credential-protected settings are loaded later by onResume / verification.
-        ensureLocalSettingsLoaded()
+        runCatching { ensureLocalSettingsLoaded() }
+            .onFailure { Log.w("VectorBridgeClient", "Local settings deferred after initialization error", it) }
 
-        runCatching {
+        val registration = runCatching {
             XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
                 override fun onServiceBind(service: XposedService) {
                     boundService = service
@@ -96,9 +103,14 @@ class VectorBridgeClient(private val context: Context) {
                     }
                 }
             })
-            listenerRegistered = true
-        }.onFailure { err ->
-            Log.w("VectorBridgeClient", "XposedServiceHelper unavailable", err)
+        }
+
+        synchronized(listenerLock) {
+            listenerRegistrationInProgress = false
+            listenerRegistered = registration.isSuccess
+        }
+        registration.onFailure { err ->
+            Log.w("VectorBridgeClient", "XposedServiceHelper unavailable; a later verification will retry", err)
         }
     }
 
@@ -156,6 +168,7 @@ class VectorBridgeClient(private val context: Context) {
     }
 
     fun runVerificationProbe(): VectorServiceStatus {
+        if (!listenerRegistered) initialize()
         ensureLocalSettingsLoaded()
 
         val pm = context.packageManager
@@ -230,7 +243,7 @@ class VectorBridgeClient(private val context: Context) {
         }.getOrDefault(PackageManager.PERMISSION_DENIED)
 
         return if (code == PackageManager.PERMISSION_GRANTED) {
-            Result.success("SUCCESS: system_server executed ${action.label}")
+            Result.success("QUEUED: system_server accepted ${action.label}; confirm the Android action actually occurred.")
         } else {
             Result.failure(
                 IllegalStateException(
