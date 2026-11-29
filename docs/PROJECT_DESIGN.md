@@ -22,7 +22,7 @@ The repository now includes a Jetpack Compose Android application (`:app`) imple
 |---|---|---|
 | LOCKED | Project name: **CuM — Control ur MultiVerse**. | Use CuM in project-facing documentation and naming. |
 | LOCKED | **Do not depend on QuickSwitch.** It is no longer a viable maintained integration path, and its manager app is not open source. | Do not make QuickSwitch a dependency, setup requirement, or assumed Recents provider. |
-| LOCKED | Keep EdgeX and XGesture as external source references using Git submodules under `references/`. | Pin upstream commits; initialize references during agent setup; treat them as read-only. |
+| LOCKED | Keep the official libxposed API, libxposed service, official API-102 example, Vector framework, XGesture, and EdgeX source trees as pinned Git submodules under `references/`. | Pin upstream commits; initialize direct references during agent setup; treat checkouts as read-only and adapt reusable code in CuM's source tree. |
 | LOCKED | Maintain this central design document. | Agents must update it when a feature's final form or a project decision is explicitly confirmed. |
 | LOCKED | CuM targets the modern **libxposed API 102** and its companion libxposed service API. Vector is the framework host/runtime, not a separate module-development API. | Use `io.github.libxposed.api.XposedModule`, `io.github.libxposed.service`, `minApiVersion=102`, and `targetApiVersion=102`. Do not use legacy `de.robv.android.xposed` APIs. Use the special `system` scope for system_server. Physical verification on the target ROM is still required. |
 | DIRECTION | Prefer root/LSPosed-level input interception research over ROM-specific SystemUI patches. | Study system input hooks and a small system bridge; validate on the target ROM before committing to the design. |
@@ -66,7 +66,7 @@ This is a target architecture, not an implementation claim. The exact module bou
 
 The current preferred investigation path is a small root/LSPosed integration that observes or intercepts the relevant system input, then communicates with the CuM application process.
 
-EdgeX is the primary reference for Xposed hooks running in the `android` / `system_server` process. XGesture is a reference for gesture recognition, overlay UI, multi-privilege integration, and task-switcher-style panels.
+EdgeX is a legacy-API reference for Android system-process hook targets and input interception algorithms. XGesture is the direct modern libxposed API 102 reference for input-filter interception, gesture session ownership, overlay UI, and task-switcher-style panels.
 
 Do not assume that either reference directly provides CuM's full requirements. In particular:
 
@@ -112,10 +112,10 @@ These are pinned source references, not Gradle dependencies or runtime component
 - Local path: `references/EdgeX/`
 - Pinned upstream commit: `a48ec9b15fdcda75bb9c34e218eaaa69bcb42a31`
 - License: GPL-3.0
-- Primary use: LSPosed/Xposed module architecture for Android 15+, hooks in `android` / `system_server`, system input and hardware-key handling, action dispatch, and system-side overlay examples.
+- Primary use: legacy Xposed implementation reference for Android system-process hook targets, input-filter behavior, hardware-key handling, action dispatch, and system-side overlay examples. The `android` process name is not the modern libxposed `system` scope name.
 - Compatibility note: its README currently identifies Pixel 9 / Android 16 and an Android 16 emulator as verified environments. That is not evidence of compatibility with CuM's target device/ROM.
 
-Study EdgeX first when investigating system-process hook entry points, input interception, system actions, and cross-process configuration/dispatch.
+Use EdgeX to understand Android framework targets and established input-filter techniques, but implement all CuM module hooks with modern libxposed API 102. Use XGesture for the modern API-102 system input-filter call path.
 
 ### 4.2 XGesture
 
