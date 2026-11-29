@@ -18,7 +18,7 @@ CuM (`com.aistudio.cumlauncher.vkmqrx`) includes an Android application module (
 │       │   ├── AndroidManifest.xml
 │       │   ├── resources/META-INF/xposed/
 │       │   │   ├── java_init.list      # com.example.xposed.CumXposedModule
-│       │   │   ├── module.prop         # minApiVersion=101, targetApiVersion=101
+│       │   │   ├── module.prop         # minApiVersion=102, targetApiVersion=102
 │       │   │   └── scope.list          # android, com.android.systemui, app package
 │       │   ├── java/com/example/
 │       │   │   ├── CumApplication.kt
