@@ -41,7 +41,7 @@ The script captures device properties, the installed CuM package details, and bo
 
 ## 3. Verify each process boundary separately
 
-The Gesture Lab status card must be read as four independent gates:
+The Gesture Lab status card must be read as six independent gates:
 
 | Gate | Expected result | What a failure means |
 |---|---|---|
@@ -56,7 +56,7 @@ The current bridge defers credential-protected local preferences until the first
 
 ## 4. Run functional probes in increasing risk order
 
-1. Tap **Verify Vector**. Save the full diagnostic summary and all five status rows.
+1. Tap **Verify Vector**. Save the full diagnostic summary and all six status rows.
 2. Confirm API 102 and all three scopes are displayed.
 3. Run **Test Back**, **Test Home**, and **Test Recents** individually. Record whether Android actually performs the requested action, not merely whether the app prints “SUCCESS”.
 4. Confirm the SystemUI heartbeat detail says which methods were found or explicitly says that no supported method was found.
