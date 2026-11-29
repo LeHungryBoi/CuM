@@ -136,7 +136,7 @@ internal class InputFilterBridge(
         if (native != null) {
             val setter = native.javaClass.declaredMethods.firstOrNull {
                 it.name == "setInputFilterEnabled" &&
-                    it.parameterTypes.contentEquals(arrayOf(Boolean::class.javaPrimitiveType))
+                    it.parameterTypes.contentEquals(arrayOf(Boolean::class.javaPrimitiveType!!))
             }
             if (setter != null) {
                 return runCatching {
@@ -151,8 +151,8 @@ internal class InputFilterBridge(
         return runCatching {
             val nativeSetter = service.javaClass.getDeclaredMethod(
                 "nativeSetInputFilterEnabled",
-                Long::class.javaPrimitiveType,
-                Boolean::class.javaPrimitiveType
+                Long::class.javaPrimitiveType!!,
+                Boolean::class.javaPrimitiveType!!
             )
             nativeSetter.isAccessible = true
             val pointer = XposedHelpers.getLongField(service, "mPtr")
