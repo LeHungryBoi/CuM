@@ -10,7 +10,7 @@ Instructions for coding agents working in this repository.
 
 ## Source of truth: design and architecture
 
-Read `docs/PROJECT_DESIGN.md` before making product-level or system-architecture decisions. Read `docs/LSPOSED.md` before changing Xposed/LSPosed entry points, scopes, hook lifecycle, or app/system_server status communication.
+Read `docs/PROJECT_DESIGN.md` before making product-level or system-architecture decisions. Read `docs/VECTOR.md` before changing Vector/libxposed entry points, scopes, hook lifecycle, or app/system_server status communication.
 
 These documents have different responsibilities:
 
@@ -69,8 +69,8 @@ For an existing clone, run the bootstrap script above. GitHub Actions checkout s
 ## Android engineering
 
 - Respect Android lifecycle, background execution limits, permissions, and API-level differences.
-- Treat root, Shizuku, Accessibility, LSPosed/Xposed, hidden APIs, and privileged permissions as separate integration mechanisms. Do not conflate their capabilities.
-- Keep `docs/LSPOSED.md` aligned with the actual module API generation, entry point, manifest/scope metadata, startup lifecycle, status handshake, and supported Manager scope labels. Re-check official LSPosed documentation before changing these assumptions.
+- Treat root, Shizuku, Accessibility, Vector/libxposed hooks, hidden APIs, and privileged permissions as separate integration mechanisms. Do not conflate their capabilities.
+- Keep `docs/VECTOR.md` aligned with Vector's modern libxposed API, entry point, `META-INF/xposed` metadata, `system` scope, startup lifecycle, and status handshake. Re-check Vector and libxposed upstream sources before changing these assumptions.
 - Do not assume root alone grants a supported way to control real task surfaces, system navigation, or the Recents provider.
 - Do not assume an ordinary application overlay is equivalent to a system UI or Recents surface.
 - Prefer narrow system-side hooks and keep product behavior/UI in CuM's own process where practical.

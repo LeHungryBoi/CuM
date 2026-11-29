@@ -12,18 +12,18 @@ import android.view.InputEvent
 import android.view.MotionEvent
 import com.lehungryboi.cum.PocContract
 import com.lehungryboi.cum.gesture.EdgeSwipeRecognizer
-import de.robv.android.xposed.XposedBridge
-import de.robv.android.xposed.XposedHelpers
-import de.robv.android.xposed.XC_MethodHook
-import de.robv.android.xposed.callbacks.XC_LoadPackage
+import android.util.Log
+import io.github.libxposed.api.XposedModule
 
 /**
- * Runs only inside Android's system_server process (the "android" LSPosed scope).
+ * Runs only in system_server via Vector's onSystemServerStarting() lifecycle callback.
  *
  * POC contract: observe configured edge swipes and leave Android's original event stream untouched.
  */
 internal object SystemServerRuntime {
     private const val TAG = "CuM"
+
+    @Volatile private var xposedModule: XposedModule? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val recognizer = EdgeSwipeRecognizer(
@@ -75,12 +75,10 @@ internal object SystemServerRuntime {
         }
     }
 
-    fun install(loadPackageParam: XC_LoadPackage.LoadPackageParam) {
+    fun install(module: XposedModule, classLoader: ClassLoader) {
+        xposedModule = module
         try {
-            val serviceClass = XposedHelpers.findClass(
-                "com.android.server.input.InputManagerService",
-                loadPackageParam.classLoader
-            )
+            val serviceClass = classLoader.loadClass("com.android.server.input.InputManagerService")
 
             val filterMethod = serviceClass.declaredMethods
                 .filter { method ->
@@ -97,20 +95,22 @@ internal object SystemServerRuntime {
                 log(inputHookError)
             } else {
                 try {
-                    XposedBridge.hookMethod(filterMethod, object : XC_MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam) {
-                            if (!enabled) return
-                            val event = param.args.firstOrNull() as? MotionEvent ?: return
-                            observeMotionEvent(event)
-                            // Intentionally do not set param.result: Android receives the original event.
+                    module.hook(filterMethod).intercept { chain ->
+                        if (enabled) {
+                            val event = chain.args.firstOrNull() as? MotionEvent
+                            if (event != null) {
+                                runCatching { observeMotionEvent(event) }
+                                    .onFailure { logError("Input event observer failed", it) }
+                            }
                         }
-                    })
+                        chain.proceed()
+                    }
                     inputHookError = ""
                     log("Hooked InputManagerService.filterInputEvent.")
                 } catch (error: Throwable) {
                     inputHookError = "Could not hook InputManagerService.filterInputEvent: ${error.message}"
                     log(inputHookError)
-                    XposedBridge.log(error)
+                    logError("InputManagerService.filterInputEvent hook registration failed", error)
                 }
             }
 
@@ -123,31 +123,33 @@ internal object SystemServerRuntime {
                 return
             }
 
-            XposedBridge.hookMethod(startMethod, object : XC_MethodHook() {
-                override fun afterHookedMethod(param: MethodHookParam) {
-                    attachSystemServer(param.thisObject, loadPackageParam.classLoader)
-                }
-            })
+            module.hook(startMethod).intercept { chain ->
+                val result = chain.proceed()
+                val service = chain.thisObject
+                    ?: throw IllegalStateException("InputManagerService.start() had no receiver.")
+                attachSystemServer(service, classLoader)
+                result
+            }
 
             val setInputFilter = serviceClass.declaredMethods.firstOrNull {
                 it.name == "setInputFilter" && it.parameterTypes.size == 1
             }
             if (setInputFilter != null) {
-                XposedBridge.hookMethod(setInputFilter, object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        if (enabled && param.args.firstOrNull() == null) {
-                            mainHandler.post {
-                                runCatching {
-                                    inputFilterBridge?.ensureInstalled(inputManagerService ?: return@runCatching)
-                                }.onFailure {
-                                    lastError = "Input filter was removed and could not be restored: ${it.message}"
-                                    log(lastError)
-                                    setEnabled(false)
-                                }
+                module.hook(setInputFilter).intercept { chain ->
+                    val result = chain.proceed()
+                    if (enabled && chain.args.firstOrNull() == null) {
+                        mainHandler.post {
+                            runCatching {
+                                inputFilterBridge?.ensureInstalled(inputManagerService ?: return@runCatching)
+                            }.onFailure {
+                                lastError = "Input filter was removed and could not be restored: ${it.message}"
+                                log(lastError)
+                                setEnabled(false)
                             }
                         }
                     }
-                })
+                    result
+                }
             }
 
             log("System-framework hooks installed; waiting for InputManagerService.start().")
@@ -159,7 +161,7 @@ internal object SystemServerRuntime {
 
     private fun attachSystemServer(service: Any, classLoader: ClassLoader) {
         try {
-            val context = XposedHelpers.getObjectField(service, "mContext") as Context
+            val context = SystemServerReflection.getObjectField(service, "mContext") as Context
             inputManagerService = service
             systemContext = context
             inputFilterBridge = InputFilterBridge(classLoader, ::log)
@@ -244,7 +246,7 @@ internal object SystemServerRuntime {
         }
 
         if (!hookReady || context == null || service == null) {
-            lastError = "The system-server hook is not ready. Enable the android scope and reboot."
+            lastError = "The system-server hook is not ready. Enable the System Framework / system scope in Vector and reboot."
             sendStatus()
             return
         }
@@ -422,6 +424,12 @@ internal object SystemServerRuntime {
     }
 
     private fun log(message: String) {
-        XposedBridge.log("$TAG: $message")
+        val module = xposedModule
+        if (module != null) module.log(Log.INFO, TAG, message) else Log.i(TAG, message)
+    }
+
+    private fun logError(message: String, error: Throwable) {
+        val module = xposedModule
+        if (module != null) module.log(Log.ERROR, TAG, message, error) else Log.e(TAG, message, error)
     }
 }

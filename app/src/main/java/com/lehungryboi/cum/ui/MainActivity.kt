@@ -36,7 +36,7 @@ class MainActivity : Activity() {
     private val statusTimeoutRunnable = Runnable {
         statusRequestPending = false
         if (statusRequestPending && !hookReady) {
-            statusView.text = "No status reply from CuM's system-server hook after ${STATUS_TIMEOUT_MS / 1000.0} seconds.\n\nThis does not prove LSPosed itself is disabled. Check that the LSPosed framework is active, CuM is enabled, and its scope includes System Framework. Then reboot and check LSPosed → Logs for CuM entries. See docs/LSPOSED.md."
+            statusView.text = "No status reply from CuM's system-server hook after ${STATUS_TIMEOUT_MS / 1000.0} seconds.\n\nThis does not prove Vector itself is disabled. Check that the Vector framework is active, CuM is enabled, and its scope includes System Framework. Then reboot and check Vector → Logs for CuM entries. See docs/VECTOR.md."
             lastEventView.text = "No system-server status response reached the CuM app. The test controls remain disabled until this handshake succeeds."
         }
         refreshButtons()
@@ -74,7 +74,7 @@ class MainActivity : Activity() {
             val lastEvent = intent.getStringExtra(PocContract.EXTRA_LAST_EVENT).orEmpty()
 
             statusView.text = when {
-                !hookReady -> "CuM replied, but the system-server hook is not ready. Check the LSPosed logs for the failure point."
+                !hookReady -> "CuM replied, but the system-server hook is not ready. Check the Vector logs for the failure point."
                 observerEnabled -> "Observer is ON · active edges: ${activeEdgesLabel()}."
                 leftEdgeEnabled || rightEdgeEnabled -> "Hook loaded · observer is OFF."
                 else -> "Hook loaded · choose at least one edge to enable the observer."
@@ -178,7 +178,7 @@ class MainActivity : Activity() {
         root.addView(lastEventView, matchWidthWrap())
 
         retryConnectionButton = Button(this).apply {
-            text = "Check LSPosed connection"
+            text = "Check Vector connection"
             isEnabled = true
             setOnClickListener { requestStatus() }
         }
@@ -243,7 +243,7 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply {
             text = """
                 Setup:
-                1. Enable CuM in LSPosed for the System Framework scope (not the separate Android system-dialog process). See docs/LSPOSED.md.
+                1. Enable CuM in Vector for the System Framework scope (not the separate Android system-dialog process). See docs/VECTOR.md.
                 2. Reboot, open CuM, and choose the edge or edges to test.
                 3. Enable the observer, then open the gesture test area.
 
@@ -331,7 +331,7 @@ class MainActivity : Activity() {
         disableButton.isEnabled = hookReady && observerEnabled
         testAreaButton.isEnabled = hookReady
         retryConnectionButton.isEnabled = true
-        retryConnectionButton.text = if (statusRequestPending) "Check again" else "Check LSPosed connection"
+        retryConnectionButton.text = if (statusRequestPending) "Check again" else "Check Vector connection"
     }
 
     private fun activeEdgesLabel(): String = buildList {

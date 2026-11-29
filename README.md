@@ -2,15 +2,15 @@
 
 CuM is an Android launcher and system-interaction project exploring a controllable multi-page workspace, integrated wallpaper rendering, gesture-driven navigation, app transitions, and a custom Recent Tasks experience.
 
-The repository currently contains an experimental LSPosed gesture-observer POC. It is not yet a complete Launcher, and it does not replace Android's native Recents or control app-window transition animations.
+The repository currently contains an experimental Vector/libxposed gesture-observer POC. It is not yet a complete Launcher, and it does not replace Android's native Recents or control app-window transition animations.
 
 ## Start here
 
 - **[Project design](docs/PROJECT_DESIGN.md):** product direction, confirmed decisions, POC boundaries, reference repositories, open questions, and milestones.
 - **[Architecture](ARCHITECTURE.md):** the current Android app, system-server hook, IPC path, and floating/test overlays.
 - **[Agent instructions](AGENTS.md):** engineering conventions and the mandatory rule for keeping the central design current.
-- **[LSPosed setup and troubleshooting](docs/LSPOSED.md):** CuM's legacy Xposed API, System Framework scope, startup diagnostics, and current reference projects.
-- **[POC testing guide](docs/POC_TESTING.md):** LSPosed setup, configurable edge tests, diagnostics, emergency stop, and recovery.
+- **[Vector setup and troubleshooting](docs/VECTOR.md):** CuM's modern libxposed module, System Framework scope, startup diagnostics, and reference projects.
+- **[POC testing guide](docs/POC_TESTING.md):** Vector setup, configurable edge tests, diagnostics, emergency stop, and recovery.
 
 ## Current POC
 
@@ -54,6 +54,6 @@ bash scripts/bootstrap-references.sh
 
 - Keep the Launcher, system bridge, and Paged-Wallpaper feature separated by responsibility.
 - Keep Paged-Wallpaper settings, assets, and backup data independent from generic Launcher settings.
-- Treat root/LSPosed hooks, Accessibility, Shizuku, and ordinary overlays as different integration mechanisms.
+- Treat root/Vector hooks, Accessibility, Shizuku, and ordinary overlays as different integration mechanisms.
 - Treat upstream repositories as pinned research references, not build dependencies.
 - Do not depend on QuickSwitch.

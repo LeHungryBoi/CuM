@@ -1,7 +1,6 @@
 package com.lehungryboi.cum.hook
 
 import android.view.InputEvent
-import de.robv.android.xposed.XposedHelpers
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy
 import android.os.Binder
@@ -20,7 +19,7 @@ internal class InputFilterBridge(
 
     fun ensureInstalled(service: Any): String {
         val existing = runCatching {
-            XposedHelpers.getObjectField(service, "mInputFilter")
+            SystemServerReflection.getObjectField(service, "mInputFilter")
         }.getOrNull()
 
         if (existing != null) {
@@ -47,7 +46,7 @@ internal class InputFilterBridge(
 
     fun reinstallAfterExternalFilterRemoval(service: Any) {
         val current = runCatching {
-            XposedHelpers.getObjectField(service, "mInputFilter")
+            SystemServerReflection.getObjectField(service, "mInputFilter")
         }.getOrNull()
 
         if (current == null) {
@@ -58,7 +57,7 @@ internal class InputFilterBridge(
     fun removeIfOwned(service: Any) {
         val proxy = ownedProxy ?: return
         val current = runCatching {
-            XposedHelpers.getObjectField(service, "mInputFilter")
+            SystemServerReflection.getObjectField(service, "mInputFilter")
         }.getOrNull()
 
         if (current === proxy) {
@@ -69,8 +68,8 @@ internal class InputFilterBridge(
     }
 
     private fun createPassThroughFilter(): Any {
-        val filterClass = XposedHelpers.findClass("android.view.IInputFilter", classLoader)
-        val hostClass = XposedHelpers.findClass("android.view.IInputFilterHost", classLoader)
+        val filterClass = classLoader.loadClass("android.view.IInputFilter")
+        val hostClass = classLoader.loadClass("android.view.IInputFilterHost")
         val sendInputEvent = hostClass.getMethod(
             "sendInputEvent",
             InputEvent::class.java,
@@ -130,7 +129,7 @@ internal class InputFilterBridge(
 
     private fun enableNativeFilter(service: Any): Boolean {
         val native = runCatching {
-            XposedHelpers.getObjectField(service, "mNative")
+            SystemServerReflection.getObjectField(service, "mNative")
         }.getOrNull()
 
         if (native != null) {
@@ -155,7 +154,7 @@ internal class InputFilterBridge(
                 Boolean::class.javaPrimitiveType!!
             )
             nativeSetter.isAccessible = true
-            val pointer = XposedHelpers.getLongField(service, "mPtr")
+            val pointer = SystemServerReflection.getLongField(service, "mPtr")
             nativeSetter.invoke(null, pointer, true)
             true
         }.getOrDefault(false)

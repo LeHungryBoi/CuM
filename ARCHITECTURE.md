@@ -4,7 +4,7 @@
 
 ## Overview
 
-CuM currently contains an experimental Android system-server gesture-observer POC plus its project guidance and pinned source references. The POC uses the legacy Xposed API 82 entry format and is intended for LSPosed scope `android` (System Framework / system_server). It does not yet provide a Launcher, custom Recents, app-window transition control, or integrated Paged-Wallpaper rendering.
+CuM currently contains an experimental Android system-server gesture-observer POC plus its project guidance and pinned source references. The POC uses Vector by JingMatrix with the modern libxposed API and targets the `system` scope (System Framework / system_server). It does not yet provide a Launcher, custom Recents, app-window transition control, or integrated Paged-Wallpaper rendering.
 
 ## Repository map
 
@@ -15,11 +15,11 @@ CuM currently contains an experimental Android system-server gesture-observer PO
 │   └── build.yml                  # POC debug build and unit-test workflow
 ├── app/
 │   ├── src/main/
-│   │   ├── assets/xposed_init      # Legacy Xposed module entry point
+│   │   ├── resources/META-INF/xposed/ # Vector libxposed entry and scope metadata
 │   │   ├── java/com/lehungryboi/cum/
 │   │   │   ├── PocContract.kt      # App/system-server broadcast contract
 │   │   │   ├── gesture/            # Configurable left/right edge recognizer
-│   │   │   ├── hook/               # Xposed entry, input bridge, runtime, overlays
+│   │   │   ├── hook/               # Vector/libxposed entry, input bridge, runtime, overlays
 │   │   │   └── ui/                 # POC settings, status, and test-area launcher
 │   │   ├── res/                    # App strings and resources
 │   │   └── AndroidManifest.xml
@@ -29,7 +29,7 @@ CuM currently contains an experimental Android system-server gesture-observer PO
 ├── docs/
 │   ├── PROJECT_DESIGN.md           # Central product and technical design
 │   ├── POC_TESTING.md              # Device setup, diagnostics, manual test, recovery
-│   ├── LSPOSED.md                  # LSPosed scope/API mapping and hook diagnostics
+│   ├── VECTOR.md                   # Vector/libxposed scope and hook diagnostics
 │   ├── PROJECT_SETUP.md
 │   ├── RELEASE_SIGNING.md
 │   └── RELEASE_WORKFLOW.md
@@ -55,12 +55,12 @@ The contents of `references/EdgeX/` and `references/XGesture/` are owned by thei
 ### App process
 
 - `PocContract` defines explicit package-scoped configuration, arm/disarm, test-area, and status broadcasts shared with system_server.
-- `ui/MainActivity` lets the user independently enable left and right edge detection, arm/disarm the observer, open the system-owned test panel, inspect the most recent input diagnostic, and manually probe LSPosed hook readiness. The probe times out after 2.5 seconds with setup/logging guidance instead of leaving the action controls silently disabled.
+- `ui/MainActivity` lets the user independently enable left and right edge detection, arm/disarm the observer, open the system-owned test panel, inspect the most recent input diagnostic, and manually probe Vector hook readiness. The probe times out after 2.5 seconds with setup/logging guidance instead of leaving the action controls silently disabled.
 - The Activity persists only the edge selections. It does not perform input interception. It communicates with the system-side hook through explicit broadcasts.
 
 ### system_server process
 
-- `hook/MainHook` loads only for package `android` and installs the system-server runtime.
+- Vector loads `hook/MainHook` through `META-INF/xposed/java_init.list` for the explicit `system` scope. Its `onSystemServerStarting()` callback supplies the system-server class loader and installs the runtime.
 - `hook/SystemServerRuntime` hooks `InputManagerService.filterInputEvent` and initializes after `InputManagerService.start()`. It handles configuration, arm/disarm and test-area commands, checks the sender UID, observes MotionEvents, and publishes status.
 - `hook/InputFilterBridge` activates the input-filter path. If no existing filter is registered, it installs a CuM-owned pass-through `IInputFilter` proxy that forwards the original event and policy flags. It does not replace an existing filter. On disarm it removes the filter only if CuM owns the currently registered instance.
 - `gesture/EdgeSwipeRecognizer` recognizes an inward swipe from each enabled screen edge. It does not mutate, consume, or cancel the original input stream.
@@ -68,7 +68,7 @@ The contents of `references/EdgeX/` and `references/XGesture/` are owned by thei
 
 ## Data and control flow
 
-1. The user installs the debug APK, enables CuM in LSPosed for `android`, and reboots.
+1. The user installs the debug APK, enables CuM in Vector for `system` / System Framework, and reboots.
 2. `InputManagerService.start()` initializes the system-side runtime and reports hook readiness to the app.
 3. The app sends its saved left/right edge selection to system_server.
 4. When the user arms the observer, system_server creates the emergency-stop pill first. Only after this succeeds does it activate the input observer.
@@ -100,7 +100,7 @@ No Launcher settings, Paged-Wallpaper configuration/assets, or Recent Tasks stat
 
 - `.github/workflows/build.yml` runs the gesture-recognizer unit tests and assembles the debug APK.
 - `scripts/gradle.sh` bootstraps Gradle 8.13 for local builds.
-- `docs/POC_TESTING.md` contains device test steps and recovery instructions. `docs/LSPOSED.md` documents the legacy API integration, System Framework scope mapping, status handshake, log interpretation, and upstream references.
+- `docs/POC_TESTING.md` contains device test steps and recovery instructions. `docs/VECTOR.md` documents the modern libxposed entry point, Vector `system` scope, status handshake, log interpretation, and upstream references.
 - No release signing or stable APK publishing is configured for this POC yet.
 
 ## Documentation boundaries

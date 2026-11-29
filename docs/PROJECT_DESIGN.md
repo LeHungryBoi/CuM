@@ -26,7 +26,7 @@ The project is at the design and feasibility stage. This document intentionally 
 | LOCKED | Maintain this central design document. | Agents must update it when a feature's final form or a project decision is explicitly confirmed. |
 | DIRECTION | The first gesture POC should be observer-only and preserve the original Android input stream. | Validate gesture visibility first; do not consume or cancel Back/Home until a separate design and recovery test is approved. |
 | LOCKED | Any armed gesture POC must show a floating emergency-stop control before input observation is enabled. | If the stop control cannot be shown, refuse to arm. The observer starts disabled after every system-server restart. |
-| DIRECTION | Prefer root/LSPosed-level input interception research over ROM-specific SystemUI patches. | Study system input hooks and a small system bridge; validate on the target ROM before committing to the design. |
+| DIRECTION | Prefer root/Vector-level input interception research over ROM-specific SystemUI patches. | Study system input hooks and a small system bridge; validate on the target ROM before committing to the design. |
 | DIRECTION | Keep Paged-Wallpaper's settings and data separate from Launcher settings and data. | Treat it as an isolated feature/module with its own persistence and backup boundary. |
 | DIRECTION | The Launcher should own workspace page position and wallpaper rendering if the integrated design is adopted. | Prefer rendering from actual workspace state over guessing static-wallpaper crop/scroll behavior or relying on a separate Live Wallpaper surface. |
 | OPEN | Decide whether to fork an existing open-source Launcher or build the Launcher shell from a smaller base. | Evaluate Android 17 compatibility, import/export, maintainability, Quickstep/Recents integration, and license. |
@@ -65,7 +65,7 @@ This is a target architecture, not an implementation claim. The exact module bou
 
 ### 3.3 Gesture and system bridge
 
-The current preferred investigation path is a small root/LSPosed integration that observes or intercepts the relevant system input, then communicates with the CuM application process.
+The current preferred investigation path is a small Vector by JingMatrix module using the modern libxposed API. It observes or intercepts the relevant system input in system_server, then communicates with the CuM application process.
 
 EdgeX is the primary reference for Xposed hooks running in the `android` / `system_server` process. XGesture is a reference for gesture recognition, overlay UI, multi-privilege integration, and task-switcher-style panels.
 
@@ -113,7 +113,7 @@ These are pinned, read-only research sources. They are not Gradle dependencies, 
 - Local path: `references/EdgeX/`
 - Pinned upstream commit: `a48ec9b15fdcda75bb9c34e218eaaa69bcb42a31`
 - License: GPL-3.0
-- Primary use: LSPosed/Xposed module architecture for Android 15+, hooks in `android` / `system_server`, system input and hardware-key handling, action dispatch, and system-side overlay examples.
+- Primary use: Vector/libxposed module architecture for Android 15+, hooks in `android` / `system_server`, system input and hardware-key handling, action dispatch, and system-side overlay examples.
 - Compatibility note (checked 2026-11-29): its current README identifies Pixel 9 / Android 16, an Android 16 emulator, and an Android 17 emulator (Vector 2.2) as tested environments. That is not evidence of compatibility with CuM's target device/ROM.
 
 Study EdgeX first when investigating system-process hook entry points, input interception, system actions, and cross-process configuration/dispatch.
@@ -129,11 +129,11 @@ Study EdgeX first when investigating system-process hook entry points, input int
 
 Study XGesture for application-side gesture processing, overlay lifecycle, panel interaction, and UI organization. Do not assume its task-switcher feature is a full replacement for system Recents.
 
-### 4.3 LSPosed documentation
+### 4.3 Vector and libxposed integration
 
-- CuM-specific setup, legacy/modern API distinction, scope naming, and status-handshake diagnostics: [`docs/LSPOSED.md`](LSPOSED.md).
-- Official LSPosed references are linked from that guide. Re-check the official API-change documentation before changing the legacy scope mapping or migrating to libxposed.
-- CuM currently uses the legacy Xposed API 82 entry point. Do not infer that XGesture's modern libxposed entry point can be copied directly into CuM.
+- CuM targets Vector by JingMatrix using the modern libxposed module API. Setup, metadata, `system` scope, lifecycle, and status-handshake diagnostics are documented in [`docs/VECTOR.md`](VECTOR.md).
+- The module uses `XposedModule` and `onSystemServerStarting()`; it does not use the legacy `de.robv.android.xposed` API or the `xposed_init` asset format.
+- The module scope is `system` (System Framework / system_server), not the separate `android` system UI process. Re-check Vector/libxposed upstream sources before changing the API target or scope.
 
 ### 4.4 Reference-source rules
 
@@ -162,7 +162,7 @@ A normal `git clone` does not initialize submodules unless `--recurse-submodules
 
 The first device/ROM combination for feasibility testing is the OnePlus Ace 6T running DerpFest Android 17. This is a development target, not a promise of universal device or ROM compatibility.
 
-Record the exact ROM build, Android build, root provider, LSPosed/Xposed framework version, and relevant module versions for each system-hook experiment.
+Record the exact ROM build, Android build, root provider, Vector framework version, and relevant module versions for each system-hook experiment.
 
 ## 6. Open technical questions
 
@@ -204,7 +204,7 @@ The first implementation experiment is deliberately smaller than the eventual sy
 
 ### Confirmed POC behavior
 
-- The LSPosed module loads only in the `android` / `system_server` process.
+- The Vector/libxposed module is scoped to `system` (System Framework / system_server).
 - The user can independently enable left-edge and right-edge inward-swipe recognition from the CuM app; right edge is the default.
 - The original input event is forwarded unchanged. The hook must not consume, cancel, rewrite, or delay the user's Back/Home input.
 - The app process can configure, arm, or disarm the observer through explicit, package-scoped command/status broadcasts.
@@ -212,7 +212,7 @@ The first implementation experiment is deliberately smaller than the eventual sy
 - The app can open a separate centered test card owned by system_server. The card displays input samples and gesture-recognition results, and tapping the card closes it without disarming the observer.
 - Tapping the emergency-stop pill disarms the observer immediately, resets its gesture state, removes an input filter only when CuM itself installed that filter, and removes the pill.
 - The observer starts disabled after every system-server restart. It is opt-in for each test session.
-- If the system hook or stop control behaves incorrectly, the recovery path is to disable CuM's LSPosed module and reboot.
+- If the system hook or stop control behaves incorrectly, the recovery path is to disable CuM's Vector module and reboot.
 
 ### Technical scope
 
@@ -231,7 +231,7 @@ The POC overlays are created from system_server using a system overlay window ty
 
 ### Acceptance checks
 
-1. The LSPosed hook loads in the `android` scope on the target device.
+1. Vector dispatches the modern libxposed module through the `system` scope on the target device.
 2. The app reports hook readiness after system_server initializes InputManagerService.
 3. Enabling the observer shows the floating stop pill before arming.
 4. The centered test card can be opened and dismissed by tapping it.

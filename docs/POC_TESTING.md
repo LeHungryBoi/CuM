@@ -1,17 +1,17 @@
 # Gesture observer POC: setup and test
 
-This is a narrowly scoped LSPosed proof of concept. It is not the CuM Launcher, does not replace Android Recents, and does not consume navigation gestures.
+This is a narrowly scoped Vector proof of concept. It is not the CuM Launcher, does not replace Android Recents, and does not consume navigation gestures.
 
 ## Target
 
-First test target: OnePlus Ace 6T running DerpFest Android 17, with an LSPosed-compatible framework.
+First test target: OnePlus Ace 6T running DerpFest Android 17, with an Vector-compatible framework.
 
-The module uses the legacy Xposed API 82 entry format. Its legacy metadata names system_server as `android`; in LSPosed Manager, select **System Framework** (sometimes displayed as `system`), not the separate Android system-dialog process. See [LSPosed setup and troubleshooting](LSPOSED.md).
+The module uses the modern libxposed API. Its scope metadata targets `system` (System Framework / system_server). Do not select the separate `android` system UI process. See [Vector setup and troubleshooting](VECTOR.md).
 
 ## Install and activate
 
 1. Build and install the CuM debug APK.
-2. In LSPosed, enable **CuM POC** and select the **System Framework** scope. On current Manager versions this may be shown as `system`; do not select the separate Android system-dialog process. See [LSPosed setup and troubleshooting](LSPOSED.md).
+2. In Vector, enable **CuM POC** and select the **System Framework** scope. The modern module scope identifier is `system`; do not select the separate `android` system UI process. See [Vector setup and troubleshooting](VECTOR.md).
 3. Reboot so the system_server hook is loaded.
 4. Open CuM. The app should report that the system hook is ready.
 5. Choose **Left edge**, **Right edge**, or both. The selection is saved by the app and sent to system_server.
@@ -35,8 +35,8 @@ The card is owned by system_server, not by the CuM Activity. If the normal Andro
 
 ## Diagnosing a failed test
 
-- **All three test controls remain disabled:** tap **Check LSPosed connection**. CuM waits 2.5 seconds for the system-server status handshake, then reports a timeout. Check the framework/module/scope selection and inspect LSPosed Manager → Logs for `CuM:` entries using [LSPOSED.md](LSPOSED.md). Enabling the LSPosed Manager switch alone does not prove that CuM's hook callback ran.
-- **The test card never appears:** the system-server hook did not handle the show command, or the privileged overlay could not be created. Check the LSPosed log for `CuM:` messages.
+- **All three test controls remain disabled:** tap **Check Vector connection**. CuM waits 2.5 seconds for the system-server status handshake, then reports a timeout. Check that Vector is active, CuM is enabled, and the `system` / System Framework scope is selected and inspect Vector Manager → Logs for `CuM:` entries using [VECTOR.md](VECTOR.md). Enabling the Vector Manager switch alone does not prove that CuM's hook callback ran.
+- **The test card never appears:** the system-server hook did not handle the show command, or the privileged overlay could not be created. Check the Vector log for `CuM:` messages.
 - **The card appears but never updates when you tap outside it:** the InputManagerService input-filter path is not reaching CuM. This is a hook/filter activation issue, not a gesture-threshold issue.
 - **The card updates for touches but says an edge is disabled:** enable that edge in the app and re-arm the observer.
 - **The card reports an edge touch but no completed swipe:** the event stream is alive, but the swipe did not meet the direction, distance, duration, or diagonal threshold.
@@ -46,11 +46,11 @@ The card is owned by system_server, not by the CuM Activity. If the normal Andro
 
 Tap the floating **CuM POC · ON · STOP** pill. This immediately disarms observation and removes the pass-through filter if CuM installed it. The center test card, if open, can be closed separately by tapping it.
 
-The POC starts disarmed after every system_server restart. To recover if the overlay or hook misbehaves, disable CuM in LSPosed and reboot.
+The POC starts disarmed after every system_server restart. To recover if the overlay or hook misbehaves, disable CuM in Vector Manager and reboot.
 
 ## What this POC proves
 
-- Whether the LSPosed module loads in the target system_server process.
+- Whether Vector dispatches CuM's modern libxposed module into the target system_server process.
 - Whether CuM can create and dismiss an interactive system-layer test card.
 - Whether touch events reach the hooked InputManagerService path.
 - Whether configured left/right edge swipes can be recognized without consuming the original event.
