@@ -29,6 +29,7 @@ CuM currently contains an experimental Android system-server gesture-observer PO
 ├── docs/
 │   ├── PROJECT_DESIGN.md           # Central product and technical design
 │   ├── POC_TESTING.md              # Device setup, diagnostics, manual test, recovery
+│   ├── LSPOSED.md                  # LSPosed scope/API mapping and hook diagnostics
 │   ├── PROJECT_SETUP.md
 │   ├── RELEASE_SIGNING.md
 │   └── RELEASE_WORKFLOW.md
@@ -54,7 +55,7 @@ The contents of `references/EdgeX/` and `references/XGesture/` are owned by thei
 ### App process
 
 - `PocContract` defines explicit package-scoped configuration, arm/disarm, test-area, and status broadcasts shared with system_server.
-- `ui/MainActivity` lets the user independently enable left and right edge detection, arm/disarm the observer, open the system-owned test panel, and inspect the most recent input diagnostic.
+- `ui/MainActivity` lets the user independently enable left and right edge detection, arm/disarm the observer, open the system-owned test panel, inspect the most recent input diagnostic, and manually probe LSPosed hook readiness. The probe times out after 2.5 seconds with setup/logging guidance instead of leaving the action controls silently disabled.
 - The Activity persists only the edge selections. It does not perform input interception. It communicates with the system-side hook through explicit broadcasts.
 
 ### system_server process
@@ -99,7 +100,7 @@ No Launcher settings, Paged-Wallpaper configuration/assets, or Recent Tasks stat
 
 - `.github/workflows/build.yml` runs the gesture-recognizer unit tests and assembles the debug APK.
 - `scripts/gradle.sh` bootstraps Gradle 8.13 for local builds.
-- `docs/POC_TESTING.md` contains LSPosed setup, test steps, diagnostic interpretation, and recovery instructions.
+- `docs/POC_TESTING.md` contains device test steps and recovery instructions. `docs/LSPOSED.md` documents the legacy API integration, System Framework scope mapping, status handshake, log interpretation, and upstream references.
 - No release signing or stable APK publishing is configured for this POC yet.
 
 ## Documentation boundaries
