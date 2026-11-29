@@ -233,7 +233,7 @@ class VectorBridgeClient(private val context: Context) {
             when {
                 svc == null && selfHooked -> append("CuM is injected in its own process, but the Vector service binder is unavailable.")
                 svc == null -> append("No XposedService binder. Confirm CuM is enabled as a module in Vector and relaunch after reboot.")
-                apiVersion < 102 -> append("libxposed service API $apiVersion detected; this build requires API 102 (Vector 2.2+).")
+                apiVersion < 102 -> append("libxposed API $apiVersion detected; this build requires API 102 (Vector 2.2+).")
                 !scopes.contains("system") -> append("Vector service is bound, but the 'system' (system_server) scope is missing.")
                 !systemServerOk -> append("Service is bound, but the system_server verification hook did not answer. Inspect Vector module-load logs and reboot after changing scopes.")
                 !inputHookOk -> append("system_server answered, but PointerEventDispatcher was not hooked on this ROM. Inspect CuM-Vector hook-install logs.")
