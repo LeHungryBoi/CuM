@@ -99,7 +99,7 @@ For an existing clone, run the bootstrap script above. GitHub Actions checkout s
 4. Check that submodule pointers, `.gitmodules`, bootstrap instructions, and reference documentation agree.
 5. For Vector changes, keep `libxposed` API/service dependency versions and `META-INF/xposed/module.prop` aligned; consult `references/Vector/README.md` and `docs/VECTOR_DEVICE_VALIDATION.md`.
 6. Never claim system_server or SystemUI hooks are device-verified unless the exact target device/ROM passed the on-device checklist.
-5. Report exact verification results and remaining limitations.
+7. Report exact verification results and remaining limitations.
 
 ## Branches and per-commit GitHub Releases
 
