@@ -56,3 +56,10 @@ bash scripts/gradle.sh :app:testDebugUnitTest :app:assembleDebug
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/`. This POC currently does not publish a Release APK; release signing must be configured before distributing a stable update channel.
+
+
+## Build distribution
+
+Feature-branch pushes run the Android build workflow and refresh that branch's rolling GitHub Pre-release. The POC APK is debug-signed, not a stable release-signed APK. A new CI runner may generate a different debug certificate, so Android may reject an in-place update; uninstall the earlier POC build before installing a later preview when that happens.
+
+The repository default branch does not publish a stable `latest` APK while the POC is debug-signed and release signing is not configured. Stable publishing should be enabled only after a release keystore is configured and the POC has passed device testing.
