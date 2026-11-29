@@ -1,40 +1,71 @@
 # Architecture
 
-> Maintain this as a description of the current implementation, not a changelog.
+> Describe what is actually present in this repository, not the complete future product design and not a changelog. See `docs/PROJECT_DESIGN.md` for intended product behavior and accepted design decisions.
 
 ## Overview
 
-This repository is a reusable Android project template maintained with coding agents. It contains agent guidance, architecture and release documentation, and an example GitHub Actions workflow; it does not contain an Android application module. Projects created from the template copy and configure the example workflow after adding their Gradle app.
+CuM is currently at the design and feasibility stage. This repository contains project documentation, agent instructions, release/build guidance, a reference-submodule setup, and two pinned external source repositories. It does not yet contain an Android application module, Launcher shell, system hook module, or runtime behavior.
 
-## Module map
+## Repository map
 
 ```text
 .
-├── .github/workflows/android-build.yml.example
-├── docs/           # Project setup, release, signing, and versioning guidance
-├── AGENTS.md       # Coding-agent conventions
-├── ARCHITECTURE.md # Template architecture and CI behavior
-└── README.md       # Template usage
+├── .github/workflows/
+│   └── android-build.yml.example
+├── docs/
+│   ├── PROJECT_DESIGN.md       # Central product and technical design
+│   ├── PROJECT_SETUP.md        # Android project setup guidance
+│   ├── RELEASE_SIGNING.md      # Release keystore and signing guidance
+│   └── RELEASE_WORKFLOW.md    # Branch, rolling release, and versioning contract
+├── references/
+│   ├── EdgeX/                  # Pinned Git submodule; read-only source reference
+│   └── XGesture/               # Pinned Git submodule; read-only source reference
+├── scripts/
+│   └── bootstrap-references.sh # Initializes the reference submodules
+├── .gitmodules                 # Submodule URLs and checkout configuration
+├── AGENTS.md                   # Coding-agent rules and documentation policy
+├── ARCHITECTURE.md             # Current repository structure and behavior
+└── README.md                   # Project entry point
 ```
 
-Projects created from this template should replace this map with their actual module and package layout.
+The contents of `references/EdgeX/` and `references/XGesture/` are owned by their upstream repositories. The CuM repository records pinned commit references; it does not vendor or compile those projects.
 
-## Core components
+## Current components
 
-- `AGENTS.md` defines repository-wide engineering, Android, release, and versioning conventions for coding agents.
-- `docs/` describes project setup, release signing, and the stable release/versioning contract.
-- `.github/workflows/android-build.yml.example` is the CI template. It tests and builds APKs, assigns CI-provided Android versions, and publishes them to GitHub Releases.
+- `AGENTS.md` defines repository-wide coding-agent conventions, central design-document maintenance, submodule rules, Android engineering practices, and release/versioning rules.
+- `docs/PROJECT_DESIGN.md` is the central source of truth for the intended CuM product, confirmed decisions, current direction, constraints, and open questions.
+- `docs/RELEASE_WORKFLOW.md` and `docs/RELEASE_SIGNING.md` describe the planned Android CI build and distribution contract.
+- `.gitmodules` registers EdgeX and XGesture as shallow, pinned Git submodules under `references/`.
+- `scripts/bootstrap-references.sh` synchronizes and initializes those submodules for local and cloud-agent clones.
+- `.github/workflows/android-build.yml.example` is a reusable Android CI workflow example. It is not yet an active app build workflow.
 
 ## Data and control flow
 
-On pushes, the example workflow runs unit tests, restores the release keystore from GitHub Actions secrets, builds a signed APK, and publishes it to a rolling Release. Pull requests run tests and build validation without publishing. The workflow queries GitHub for the configured default branch; it sends that branch to the stable `latest` Release and each other branch to its own Pre-release.
+There is no Android runtime or application data flow in the repository yet.
+
+At the repository/tooling level:
+
+1. A developer or agent clones CuM with `--recurse-submodules`, or runs `bash scripts/bootstrap-references.sh` after a normal clone.
+2. Git checks out the exact EdgeX and XGesture commits recorded by the CuM tree.
+3. Agents read the central design document before making product-level decisions and update it when a feature's final form is confirmed.
+4. The future Android implementation and CI workflow will be added after the Launcher and system-integration design is validated.
 
 ## Persistence and lifecycle
 
-Not applicable to the template itself because it has no Android app or runtime state. Projects created from it should document their persistence and lifecycle behavior here.
+No application persistence or runtime lifecycle has been implemented yet.
 
-## Important decisions
+The intended design requires Paged-Wallpaper configuration, image assets, and backup/restore data to remain logically separate from generic Launcher settings. The exact storage format and module boundaries remain open; see `docs/PROJECT_DESIGN.md`.
 
-- Releases are the user-facing APK download surface; Actions artifacts are not used for distribution.
-- Each non-default branch has a separate rolling Pre-release identified by a branch slug and full-branch-name hash, so concurrent feature branches do not overwrite each other's APKs.
-- Android `versionCode` uses the workflow's monotonically increasing run number. `versionName` uses a configurable base and run offset; starting a new visible series never resets `versionCode`.
+## Important current constraints
+
+- QuickSwitch is not a supported or planned integration dependency.
+- External reference repositories are read-only submodules, not Gradle dependencies.
+- A normal Git clone does not initialize submodules unless recursive submodule cloning is enabled. Cloud/CI environments must explicitly initialize them.
+- EdgeX is GPL-3.0 and XGesture is AGPL-3.0. Reusing code requires a separate license review; merely referencing their architecture does not authorize copying code.
+- No Launcher base, Android application module, system hook implementation, IPC contract, or custom Recents implementation has been selected or implemented yet.
+
+## Documentation boundaries
+
+- Keep this file aligned with the code and repository contents that currently exist.
+- Keep `docs/PROJECT_DESIGN.md` aligned with confirmed product behavior and current architectural decisions.
+- Do not copy future design proposals into this file as if they were already implemented.
