@@ -12,7 +12,6 @@ import android.view.InputEvent
 import android.view.MotionEvent
 import com.lehungryboi.cum.PocContract
 import com.lehungryboi.cum.gesture.RightEdgeSwipeRecognizer
-import de.robv.android.xposed.BroadcastReceiver as XposedBroadcastReceiver
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.XC_MethodHook
