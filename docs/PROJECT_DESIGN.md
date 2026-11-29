@@ -114,7 +114,7 @@ These are pinned, read-only research sources. They are not Gradle dependencies, 
 - Pinned upstream commit: `a48ec9b15fdcda75bb9c34e218eaaa69bcb42a31`
 - License: GPL-3.0
 - Primary use: LSPosed/Xposed module architecture for Android 15+, hooks in `android` / `system_server`, system input and hardware-key handling, action dispatch, and system-side overlay examples.
-- Compatibility note: its README currently identifies Pixel 9 / Android 16 and an Android 16 emulator as verified environments. That is not evidence of compatibility with CuM's target device/ROM.
+- Compatibility note (checked 2026-11-29): its current README identifies Pixel 9 / Android 16, an Android 16 emulator, and an Android 17 emulator (Vector 2.2) as tested environments. That is not evidence of compatibility with CuM's target device/ROM.
 
 Study EdgeX first when investigating system-process hook entry points, input interception, system actions, and cross-process configuration/dispatch.
 
@@ -129,7 +129,13 @@ Study EdgeX first when investigating system-process hook entry points, input int
 
 Study XGesture for application-side gesture processing, overlay lifecycle, panel interaction, and UI organization. Do not assume its task-switcher feature is a full replacement for system Recents.
 
-### 4.3 Reference-source rules
+### 4.3 LSPosed documentation
+
+- CuM-specific setup, legacy/modern API distinction, scope naming, and status-handshake diagnostics: [`docs/LSPOSED.md`](LSPOSED.md).
+- Official LSPosed references are linked from that guide. Re-check the official API-change documentation before changing the legacy scope mapping or migrating to libxposed.
+- CuM currently uses the legacy Xposed API 82 entry point. Do not infer that XGesture's modern libxposed entry point can be copied directly into CuM.
+
+### 4.4 Reference-source rules
 
 - Keep both repositories as separate Git submodules. Do not vendor their files into CuM.
 - Do not edit files inside a submodule as part of ordinary CuM work.
