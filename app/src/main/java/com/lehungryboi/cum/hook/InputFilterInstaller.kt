@@ -120,11 +120,13 @@ internal object InputFilterInstaller {
         }
 
         return candidates.firstOrNull { method ->
-            method.parameterTypes.contentEquals(
-                arrayOf(InputEvent::class.java, Int::class.javaPrimitiveType),
-            )
+            val types = method.parameterTypes
+            types.size == 2 &&
+                types[0] == InputEvent::class.java &&
+                types[1] == Int::class.javaPrimitiveType
         } ?: candidates.firstOrNull { method ->
-            method.parameterTypes.contentEquals(arrayOf(InputEvent::class.java))
+            val types = method.parameterTypes
+            types.size == 1 && types[0] == InputEvent::class.java
         } ?: candidates.firstOrNull()
     }
 
