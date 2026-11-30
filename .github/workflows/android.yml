@@ -38,7 +38,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # Pull requests are build-only. Pushes and manual runs publish a rolling release.
+      # Every successful non-PR build gets its own release. The cleanup workflow
+      # separately keeps only the newest three published releases.
       - name: Publish APK to GitHub Release
         if: github.event_name != 'pull_request'
         env:
@@ -46,6 +47,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_SHA: ${{ github.sha }}
           BRANCH_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
         shell: bash
         run: |
           set -euo pipefail
@@ -56,49 +58,25 @@ jobs:
             exit 1
           fi
 
+          TAG="build-$RUN_NUMBER"
+          TITLE="CuM Build #$RUN_NUMBER ($BRANCH_NAME)"
+          NOTES="Automated Android build.
+
+          - Branch: `$BRANCH_NAME`
+          - Commit: `$GITHUB_SHA`
+          - Workflow run: #$RUN_NUMBER
+
+          Older releases are automatically removed, keeping only the three newest releases."
+
           if [[ "$BRANCH_NAME" == "main" ]]; then
-            TAG="latest"
-            TITLE="CuM - Latest"
-            PRERELEASE=false
+            gh release create "$TAG" "$APK" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" \
+              --notes "$NOTES"
           else
-            TAG="preview"
-            TITLE="CuM - Preview ($BRANCH_NAME)"
-            PRERELEASE=true
-          fi
-
-          NOTES="Automated build from branch `$BRANCH_NAME`.
-          Commit: `$GITHUB_SHA`
-
-          This rolling release is replaced by the next successful build for the same release channel."
-
-          # Keep one stable release and one rolling preview release. Move the tag
-          # to this successful build before creating/updating the corresponding release.
-          git tag -f "$TAG" "$GITHUB_SHA"
-          git push --force origin "refs/tags/$TAG:refs/tags/$TAG"
-
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$TAG" \
+            gh release create "$TAG" "$APK" \
               --repo "$GITHUB_REPOSITORY" \
               --title "$TITLE" \
               --notes "$NOTES" \
-              --prerelease="$PRERELEASE"
-          else
-            if [[ "$PRERELEASE" == "true" ]]; then
-              gh release create "$TAG" "$APK" \
-                --repo "$GITHUB_REPOSITORY" \
-                --title "$TITLE" \
-                --notes "$NOTES" \
-                --prerelease
-              exit 0
-            else
-              gh release create "$TAG" "$APK" \
-                --repo "$GITHUB_REPOSITORY" \
-                --title "$TITLE" \
-                --notes "$NOTES"
-              exit 0
-            fi
+              --prerelease
           fi
-
-          gh release upload "$TAG" "$APK" \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber
