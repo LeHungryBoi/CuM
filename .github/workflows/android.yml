@@ -62,8 +62,8 @@ jobs:
           TITLE="CuM Build #$RUN_NUMBER ($BRANCH_NAME)"
           NOTES="Automated Android build.
 
-          - Branch: `$BRANCH_NAME`
-          - Commit: `$GITHUB_SHA`
+          - Branch: $BRANCH_NAME
+          - Commit: $GITHUB_SHA
           - Workflow run: #$RUN_NUMBER
 
           Older releases are automatically removed, keeping only the three newest releases."
